@@ -293,6 +293,17 @@ function kosBookmarklet(URL,KEY){
       if(fa) return {agency:fa,basis:'유입경로 '+fn};
       return {agency:'미지정',basis:fn?'유입경로 '+fn+' (설정에 없음)':'메모·유입경로 없음'};
     };
+    var NOT_AG=/통역|필요|원상|예약|상담|시술|주사|리프팅|문의|가능|취소|변경|확인|재방문|신규|동행|호텔|대기|안내/;
+    var memoAgencyTokens=function(memos){
+      var out=[];
+      memos.forEach(function(m){
+        var x=String(m).match(/\d{2}\.\d{1,2}\.\d{1,2}\s*\/\s*([^\/\n]{1,20}?)\s*\//);
+        if(!x) return;
+        var t=x[1].trim();
+        if(t.length>=2&&t.length<=12&&/^[가-힣A-Za-z0-9 &.\-]+$/.test(t)&&!NOT_AG.test(t)&&out.indexOf(t)<0) out.push(t);
+      });
+      return out;
+    };
     var regionOf=function(vi){
       if(/^\s*[[({]\s*[A-Za-z]{2}\s*[\])}]/.test(vi.name||'')) return '해외';
       if(vi.nationality&&vi.nationality!=='KR') return '해외';
@@ -332,6 +343,11 @@ function kosBookmarklet(URL,KEY){
         var vi=V[v]; if(!vi) return;
         var rg=regionOf(vi), fid=(vi.visitorFunnel&&vi.visitorFunnel.funnelId)||vi.funnel, fn=fun[fid]||'';
         var ag=rg==='국내'?{agency:'',basis:'국내 고객'}:detectAgency(M[v]||[],fn);
+        if(rg!=='국내'&&(ag.agency==='미지정'||/^유입경로/.test(ag.basis))){
+          var mt=memoAgencyTokens(M[v]||[]).filter(function(t){return !AGENCIES.some(function(a){return a.name===t||a.keywords.indexOf(t)>=0})});
+          if(mt.length) ag={agency:mt[0],basis:'예약메모 "'+mt[0]+'" (목록에 없는 에이전시)'+(fn?' · 유입경로 '+fn:'')};
+          else if(ag.agency==='미지정'){ var fm=String(fn).match(/^(.+?)\s*\(에이전시\)$/); if(fm) ag={agency:fm[1].trim(),basis:'유입경로 '+fn}; }
+        }
         P[v].forEach(function(p){
           var ts=(p.transactions||[]).filter(function(t){return txIds[t.id]});
           if(!ts.length) return;
@@ -348,7 +364,7 @@ function kosBookmarklet(URL,KEY){
           var diff=net-items.reduce(function(s,i){return s+i.p},0);
           if(diff&&items.length) items.reduce(function(a,b){return Math.abs(b.a)>Math.abs(a.a)?b:a}).p+=diff;
           var first=(money[0]||ts[0]).createdDateTimeUtc;
-          rows.push({d:kst(first),ch:vi.chartNumber||'',n:vi.name||'',b:bd(vi),nat:vi.nationality||'',co:countryOf(vi),rg:rg,fn:fn,ag:ag.agency,bs:ag.basis,net:net,pp:pre,it:items});
+          rows.push({d:kst(first),ch:vi.chartNumber||'',n:vi.name||'',b:bd(vi),nat:vi.nationality||'',co:countryOf(vi),rg:rg,fn:fn,ag:ag.agency,bs:ag.basis,mm:(M[v]||[]).join(' ¶ ').slice(0,300),net:net,pp:pre,it:items});
         });
       });
       rows.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:(a.n<b.n?-1:1)});
@@ -371,7 +387,7 @@ function kosBookmarklet(URL,KEY){
 }
 function kosOpen(){
   call('kosInfo',[],function(k){
-    var js='('+kosBookmarklet.toString()+')('+JSON.stringify(k.url)+','+JSON.stringify(k.key)+')';
+    var js='(async function(){try{var r=await fetch('+JSON.stringify(k.url)+',{method:"POST",headers:{"content-type":"text/plain;charset=utf-8"},body:JSON.stringify({fn:"kosCode",args:['+JSON.stringify(k.key)+']})});var j=await r.json();if(!j.ok)throw new Error(j.error);(0,eval)("("+j.data+")("+JSON.stringify('+JSON.stringify(k.url)+')+","+JSON.stringify('+JSON.stringify(k.key)+')+")")}catch(e){alert("예약이 가져오기 오류: "+e.message)}})()';
     $('kosBox').classList.remove('hide');
     $('kosLink').setAttribute('href','javascript:'+encodeURIComponent(js));
     window.KOSJS='javascript:'+js;
@@ -469,10 +485,10 @@ function mSum(){
 }
 /* 미지정 명단 */
 function mUnk(){
-  var m={}; MD.rows.filter(function(r){return r.rg!=='국내'&&(!r.ag||r.ag==='미지정')}).forEach(function(r){ var k=(r.ch||'')+'|'+r.n; var x=m[k]||(m[k]={n:r.n,ch:r.ch,co:r.co,fn:r.fn,bs:r.bs,net:0,d:{}}); x.net+=r.net; x.d[r.d]=1; });
+  var m={}; MD.rows.filter(function(r){return r.rg!=='국내'&&(!r.ag||r.ag==='미지정')}).forEach(function(r){ var k=(r.ch||'')+'|'+r.n; var x=m[k]||(m[k]={n:r.n,ch:r.ch,co:r.co,fn:r.fn,bs:r.bs,mm:r.mm,net:0,d:{}}); x.net+=r.net; x.d[r.d]=1; });
   var l=Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.net-a.net});
-  var h='<h3 style="margin:0 0 10px;color:var(--blue)">에이전시 미지정 고객 ('+l.length+'명)</h3><div class="muted" style="margin-bottom:8px">예약 메모와 KOS 유입경로 어디에도 에이전시가 없는 고객이에요. KOS 예약 메모에 에이전시 이름을 적거나 유입경로를 고치면 다음에 가져올 때 분류돼요.</div><table style="width:100%"><tr><th>차트</th><th>이름</th><th>국가</th><th>방문일</th><th>KOS 유입경로</th><th style="text-align:right">결제액</th></tr>'
-   +l.map(function(x){return '<tr><td>'+esc(x.ch)+'</td><td><b>'+esc(x.n)+'</b></td><td>'+esc(cname(x.co))+'</td><td>'+esc(Object.keys(x.d).sort().map(function(d){return d.slice(5)}).join(', '))+'</td><td>'+esc(x.fn||'(없음)')+'</td><td style="text-align:right">'+won(x.net)+'</td></tr>'}).join('')
+  var h='<h3 style="margin:0 0 10px;color:var(--blue)">에이전시 미지정 고객 ('+l.length+'명)</h3><div class="muted" style="margin-bottom:8px">예약 메모와 KOS 유입경로 어디에도 에이전시가 없는 고객이에요. KOS 예약 메모에 에이전시 이름을 적거나 유입경로를 고치면 다음에 가져올 때 분류돼요.</div><table style="width:100%"><tr><th>차트</th><th>이름</th><th>국가</th><th>방문일</th><th>KOS 유입경로</th><th>예약 메모</th><th style="text-align:right">결제액</th></tr>'
+   +l.map(function(x){return '<tr><td>'+esc(x.ch)+'</td><td><b>'+esc(x.n)+'</b></td><td>'+esc(cname(x.co))+'</td><td>'+esc(Object.keys(x.d).sort().map(function(d){return d.slice(5)}).join(', '))+'</td><td>'+esc(x.fn||'(없음)')+'</td><td style="font-size:11px;max-width:260px">'+esc(x.mm||'')+'</td><td style="text-align:right">'+won(x.net)+'</td></tr>'}).join('')
    +'</table><div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose()">닫기</button></div>';
   mdlOpen(h,true);
 }
