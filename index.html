@@ -87,7 +87,7 @@
   </div>
 </div>
 <header><h1>예약이</h1>
-  <nav><button id="t1" class="on" onclick="tab(1)">접수</button><button id="t2" onclick="tab(2)">전체 예약 현황</button><button id="t3" onclick="tab(3)">월 전체 현황</button></nav>
+  <nav><button id="t1" class="on" onclick="tab(1)">접수</button><button id="t2" onclick="tab(2)">CCG 예약현황</button><button id="t3" onclick="tab(3)">월 전체 현황</button></nav>
 </header>
 <main>
 
@@ -617,7 +617,7 @@ function done(res,s){
   else if(s.err){ msg('saveMsg','err',t+'<br>SOS 전송 실패: '+esc(s.err)); }
   else {
     var bad=(s.results||[]).filter(function(x){return x.status!=='전송완료'});
-    if(bad.length) msg('saveMsg','err',t+'<br>SOS: '+bad.map(function(x){return esc(x.names.join(', '))+' → '+esc(x.status)+(x.message?' ('+esc(x.message)+')':'')}).join('<br>')+'<br><span class="muted">전체 예약 현황 탭에서 다시 넘기거나, SOS에 직접 등록 후 [수동등록 표시]를 누르세요.</span>');
+    if(bad.length) msg('saveMsg','err',t+'<br>SOS: '+bad.map(function(x){return esc(x.names.join(', '))+' → '+esc(x.status)+(x.message?' ('+esc(x.message)+')':'')}).join('<br>')+'<br><span class="muted">CCG 예약현황 탭에서 다시 넘기거나, SOS에 직접 등록 후 [수동등록 표시]를 누르세요.</span>');
     else msg('saveMsg','ok',t+'<br>✓ SOS로 넘김 완료');
   }
   $('warns').innerHTML=''; PARSED=[]; $('recs').innerHTML=''; $('route').value=''; $('contact').value='';
@@ -639,7 +639,7 @@ function matchBase(r,q){
 function showBase(q){
   var rows=(BASECACHE||[]).filter(function(r){return r['구분']==='대표'&&r['도착상태']!=='취소'&&matchBase(r,q)});
   BASEROWS={}; rows.forEach(function(r){BASEROWS[r['접수번호']]=r});
-  if(!rows.length){ $('aRes').innerHTML='<div class="muted" style="margin-top:6px">오늘 이후 예약 중에 없어요. 지난 예약이면 전체 예약 현황에서 확인해 주세요.</div>'; return; }
+  if(!rows.length){ $('aRes').innerHTML='<div class="muted" style="margin-top:6px">오늘 이후 예약 중에 없어요. 지난 예약이면 CCG 예약현황에서 확인해 주세요.</div>'; return; }
   $('aRes').innerHTML=rows.slice(0,15).map(function(r){
     return '<button class="pick" onclick="pickBase(\''+r['접수번호']+'\')"><b>'+esc(r['환자명'])+'</b> · <span style="color:#d9480f;font-weight:700">'+esc(dayShort(r['희망일']))+' '+esc(r['희망시간']||'시간미정')+'</span> · '+esc(r['국적'])+' · '+esc(r['SOS계정']||'')+(r['SOS상태']==='전송완료'?' · SOS 전송됨':' · SOS 미전송')+'</button>';
   }).join('');
@@ -661,7 +661,7 @@ function syncAttachUi(){
 }
 function addFrom(id){ var r=ROWS[id]; if(!r) return; tab(1); ATTACH=r; $('aRes').innerHTML=''; syncAttachUi(); $('src').focus(); window.scrollTo(0,0); }
 
-/* ───── 전체 예약 현황 ───── */
+/* ───── CCG 예약현황 ───── */
 var WD=['일','월','화','수','목','금','토'];
 function dayLabel(d){
   if(!d) return '희망일 미정';
