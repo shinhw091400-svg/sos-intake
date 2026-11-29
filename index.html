@@ -143,7 +143,7 @@
   <div class="card">
     <div class="row">
       <div><label>월</label><input id="mMonth" type="month" onchange="mLoad()"></div>
-      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button></div>
+      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button> <button class="sec" onclick="mSum()">월 요약 다운로드 (이미지·PDF)</button></div>
     </div>
     <div id="mInfo" class="muted" style="margin-top:8px"></div>
   </div>
@@ -420,10 +420,11 @@ function mInit(){
 function mLoad(){
   MD.month=$('mMonth').value||curMonth();
   $('mInfo').textContent='불러오는 중…';
-  call('kosMonthGet',[MD.month],function(d){ MD.rows=d.rows||[]; MD.at=d.at||''; MD.months=d.months||[]; mRender(); });
+  call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); });
 }
 function rateOf(ag){ var r=MD.rates[ag]; if(r&&r.r!==''&&r.r!=null) return {r:Number(r.r)||0,o:(r.o===''||r.o==null)?(Number(r.r)||0):Number(r.o),set:true}; var d=DEF_RATES[ag]; return d?{r:d[0],o:d[1],set:true}:{r:0,o:0,set:false}; }
 function feeOfRows(rows,ag){ var rt=rateOf(ag), f=0; rows.forEach(function(r){ r.it.forEach(function(i){ f+=i.p*(i.c==='오픈'?rt.o:rt.r)/100; }); }); return Math.round(f); }
+function avgOf(v,n){ return n?Math.round(v/n):0; }
 function pct(a,b){ return b?(a/b*100).toFixed(1)+'%':'-'; }
 function barSVG(parts,total){
   var w=560,x=0,s='<svg viewBox="0 0 '+w+' 46" style="width:100%;max-width:640px"><rect x="0" y="6" width="'+w+'" height="30" rx="6" fill="#eef2f8"/>';
@@ -434,6 +435,46 @@ function donutSVG(parts,total){
   var R=70,C=2*Math.PI*R,off=0,s='<svg viewBox="0 0 200 200" style="width:200px;height:200px"><g transform="rotate(-90 100 100)"><circle cx="100" cy="100" r="'+R+'" fill="none" stroke="#eef2f8" stroke-width="34"/>';
   parts.forEach(function(p){ var len=total?C*p.v/total:0; s+='<circle cx="100" cy="100" r="'+R+'" fill="none" stroke="'+p.c+'" stroke-width="34" stroke-dasharray="'+len+' '+(C-len)+'" stroke-dashoffset="'+(-off)+'"/>'; off+=len; });
   return s+'</g><text x="100" y="96" text-anchor="middle" font-size="12" fill="#6b7a90">총 매출</text><text x="100" y="116" text-anchor="middle" font-size="14" font-weight="700" fill="#1b2a41">'+Math.round(total/10000).toLocaleString()+'만원</text></svg>';
+}
+function shareTbl(parts,tot,head,extra){
+  return '<table style="width:100%"><tr><th></th><th>'+head+'</th><th style="text-align:right">고객</th><th style="text-align:right">매출</th><th style="text-align:right">점유율</th>'+(extra?'<th style="text-align:right">1인 평균</th>':'')+'</tr>'
+    +parts.map(function(x){return '<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+x.c+'"></span></td><td>'+esc(x.l)+'</td><td style="text-align:right">'+x.n+'</td><td style="text-align:right">'+won(x.v)+'</td><td style="text-align:right"><b>'+pct(x.v,tot)+'</b></td>'+(extra?'<td style="text-align:right">'+won(x.n?Math.round(x.v/x.n):0)+'</td>':'')+'</tr>'}).join('')+'</table>';
+}
+function shareBlock(parts,tot,head,extra){
+  return '<div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">'+donutSVG(parts,tot)+'<div style="flex:1;min-width:300px">'+shareTbl(parts,tot,head,extra)+'</div></div>';
+}
+function mStats(){
+  var rows=MD.rows, cust=MD.cust||mCust(rows), tot=0,dom=0,ovs=0;
+  rows.forEach(function(r){ tot+=r.net; if(r.rg==='국내') dom+=r.net; else ovs+=r.net; });
+  var cm={}; cust.forEach(function(c){ var x=cm[c.co]||(cm[c.co]={l:cname(c.co),n:0,v:0}); x.n++; x.v+=c.net; });
+  var cparts=Object.keys(cm).map(function(k){return cm[k]}).sort(function(a,b){return b.v-a.v}); cparts.forEach(function(x,i){x.c=PAL[i%PAL.length]});
+  var am={}; cust.forEach(function(c){ var k=c.rg==='국내'?'국내(직접)':(c.ag||'미지정'); var x=am[k]||(am[k]={l:k,n:0,v:0}); x.n++; x.v+=c.net; });
+  var aparts=Object.keys(am).map(function(k){return am[k]}).sort(function(a,b){return b.v-a.v}); aparts.forEach(function(x,i){x.c=PAL[i%PAL.length]});
+  return {tot:tot,dom:dom,ovs:ovs,cust:cust,nDom:cust.filter(function(c){return c.rg==='국내'}).length,nOvs:cust.filter(function(c){return c.rg!=='국내'}).length,cparts:cparts,aparts:aparts};
+}
+/* 월 요약(병원 매출 총액·고객 수만, 고객 개인정보·수수료 없음) */
+function mSum(){
+  if(!MD.rows.length){ alert('먼저 월 데이터를 가져와 주세요.'); return; }
+  var s=mStats();
+  var doc='<div id="sumDoc" style="background:#fff;color:#1b2a41;padding:26px;width:900px;max-width:100%;font-size:13px">'
+   +'<div style="border-bottom:3px solid #0a9d98;padding-bottom:8px;margin-bottom:14px"><div style="font-size:22px;font-weight:800">'+esc(MD.month)+' 월 전체 현황</div><div style="color:#6b7a90">세라미크의원 명동점 · VAT 포함 · 발행일 '+new Date(Date.now()+9*3600e3).toISOString().slice(0,10)+'</div></div>'
+   +'<div style="display:flex;gap:12px;margin-bottom:16px"><div style="flex:1;border:1px solid #dbe3ef;border-radius:10px;padding:12px 16px"><div style="color:#6b7a90">병원 매출 총액</div><div style="font-size:26px;font-weight:800">'+won(s.tot)+'</div></div><div style="flex:1;border:1px solid #dbe3ef;border-radius:10px;padding:12px 16px"><div style="color:#6b7a90">고객 수</div><div style="font-size:26px;font-weight:800">'+s.cust.length.toLocaleString()+'명</div></div><div style="flex:1.4;border:1px solid #dbe3ef;border-radius:10px;padding:12px 16px"><div style="color:#6b7a90">1인 평균 객단가</div><div style="font-size:18px;font-weight:800;margin-top:4px">국내 '+won(avgOf(s.dom,s.nDom))+' / 해외 '+won(avgOf(s.ovs,s.nOvs))+'</div></div></div>'
+   +'<div style="font-weight:700;margin:6px 0">국내 / 해외</div>'+barSVG([{l:'국내',v:s.dom,c:'#1f5fbf'},{l:'해외',v:s.ovs,c:'#0a9d98'}],s.tot)
+   +'<table style="width:100%;margin:6px 0 14px"><tr><th></th><th style="text-align:right">고객</th><th style="text-align:right">매출</th><th style="text-align:right">비율</th><th style="text-align:right">1인 평균 객단가</th></tr><tr><td>국내</td><td style="text-align:right">'+s.nDom+'</td><td style="text-align:right">'+won(s.dom)+'</td><td style="text-align:right"><b>'+pct(s.dom,s.tot)+'</b></td><td style="text-align:right">'+won(avgOf(s.dom,s.nDom))+'</td></tr><tr><td>해외</td><td style="text-align:right">'+s.nOvs+'</td><td style="text-align:right">'+won(s.ovs)+'</td><td style="text-align:right"><b>'+pct(s.ovs,s.tot)+'</b></td><td style="text-align:right">'+won(avgOf(s.ovs,s.nOvs))+'</td></tr></table>'
+   +'<div style="font-weight:700;margin:6px 0">국가별 점유율</div>'+shareBlock(s.cparts,s.tot,'국가',false)
+   +'<div style="font-weight:700;margin:14px 0 6px">에이전시별 점유율</div>'+shareBlock(s.aparts,s.tot,'구분',false)
+   +'</div><style>#sumDoc th,#sumDoc td{padding:5px 8px;border-bottom:1px solid #eef2f8;text-align:left}#sumDoc th{font-size:12px;background:#dff6f4}</style>'
+   +'<div style="text-align:right;margin-top:12px"><button class="pri" onclick="stmtDl(\'png\',\'\',\'sumDoc\')">이미지(PNG) 저장</button> <button class="pri" onclick="stmtDl(\'pdf\',\'\',\'sumDoc\')">PDF 저장</button> <button class="sec" onclick="mdlClose()">닫기</button></div>';
+  mdlOpen(doc,true);
+}
+/* 미지정 명단 */
+function mUnk(){
+  var m={}; MD.rows.filter(function(r){return r.rg!=='국내'&&(!r.ag||r.ag==='미지정')}).forEach(function(r){ var k=(r.ch||'')+'|'+r.n; var x=m[k]||(m[k]={n:r.n,ch:r.ch,co:r.co,fn:r.fn,bs:r.bs,net:0,d:{}}); x.net+=r.net; x.d[r.d]=1; });
+  var l=Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.net-a.net});
+  var h='<h3 style="margin:0 0 10px;color:var(--blue)">에이전시 미지정 고객 ('+l.length+'명)</h3><div class="muted" style="margin-bottom:8px">예약 메모와 KOS 유입경로 어디에도 에이전시가 없는 고객이에요. KOS 예약 메모에 에이전시 이름을 적거나 유입경로를 고치면 다음에 가져올 때 분류돼요.</div><table style="width:100%"><tr><th>차트</th><th>이름</th><th>국가</th><th>방문일</th><th>KOS 유입경로</th><th style="text-align:right">결제액</th></tr>'
+   +l.map(function(x){return '<tr><td>'+esc(x.ch)+'</td><td><b>'+esc(x.n)+'</b></td><td>'+esc(cname(x.co))+'</td><td>'+esc(Object.keys(x.d).sort().map(function(d){return d.slice(5)}).join(', '))+'</td><td>'+esc(x.fn||'(없음)')+'</td><td style="text-align:right">'+won(x.net)+'</td></tr>'}).join('')
+   +'</table><div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose()">닫기</button></div>';
+  mdlOpen(h,true);
 }
 function mCust(rows){
   var m={},o=[];
@@ -448,20 +489,18 @@ function mRender(){
   $('mInfo').innerHTML=rows.length?('<b>'+MD.month+'</b> · 마지막 가져온 시각 '+esc(MD.at)+' · 저장된 달: '+(MD.months.join(', ')||'-')):('<span style="color:var(--bad)">'+MD.month+' 데이터가 아직 없어요. 위 [KOS에서 가져오기]를 눌러 북마크를 받은 뒤, KOS 화면에서 그 북마크를 눌러 이 달을 가져오세요.</span>');
   if(!rows.length){ $('mBody').innerHTML=''; return; }
   var kpi=function(l,v,s){ return '<div style="flex:1;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px"><div class="muted" style="font-size:12px">'+l+'</div><div style="font-size:20px;font-weight:800">'+v+'</div>'+(s?'<div class="muted" style="font-size:12px">'+s+'</div>':'')+'</div>'; };
-  var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+kpi('총 매출',won(tot),'고객 '+cust.length+'명 · 결제 '+rows.length+'건')+kpi('국내 매출',won(dom),pct(dom,tot)+' · '+cust.filter(function(c){return c.rg==='국내'}).length+'명')+kpi('해외 매출',won(ovs),pct(ovs,tot)+' · '+cust.filter(function(c){return c.rg!=='국내'}).length+'명')+kpi('1인 평균',won(cust.length?Math.round(tot/cust.length):0),'')+'</div>';
+  var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+kpi('총 매출',won(tot),'고객 '+cust.length+'명 · 결제 '+rows.length+'건')+kpi('국내 매출',won(dom),pct(dom,tot)+' · '+cust.filter(function(c){return c.rg==='국내'}).length+'명')+kpi('해외 매출',won(ovs),pct(ovs,tot)+' · '+cust.filter(function(c){return c.rg!=='국내'}).length+'명')+'<div style="flex:1.3;min-width:230px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px"><div class="muted" style="font-size:12px">1인 평균 객단가</div><div style="display:flex;gap:14px;margin-top:2px"><div><div class="muted" style="font-size:11px">국내</div><div style="font-size:18px;font-weight:800">'+won(avgOf(dom,cust.filter(function(c){return c.rg==='국내'}).length))+'</div></div><div><div class="muted" style="font-size:11px">해외</div><div style="font-size:18px;font-weight:800">'+won(avgOf(ovs,cust.filter(function(c){return c.rg!=='국내'}).length))+'</div></div></div><div class="muted" style="font-size:12px">전체 '+won(avgOf(tot,cust.length))+'</div></div></div>';
   h+='<div class="card"><h4 style="margin:0 0 8px">국내 / 해외 매출</h4>'+barSVG([{l:'국내',v:dom,c:'#1f5fbf'},{l:'해외',v:ovs,c:'#0a9d98'}],tot)+'<div class="muted" style="margin-top:4px">국내 '+won(dom)+' ('+pct(dom,tot)+') · 해외 '+won(ovs)+' ('+pct(ovs,tot)+')</div></div>';
   /* 국가별 */
-  var cm={}; cust.forEach(function(c){ var k=c.co; var x=cm[k]||(cm[k]={co:k,n:0,v:0}); x.n++; x.v+=c.net; });
-  var cl=Object.keys(cm).map(function(k){return cm[k]}).sort(function(a,b){return b.v-a.v});
-  var parts=cl.map(function(x,i){return {l:cname(x.co),v:x.v,c:PAL[i%PAL.length]}});
-  h+='<div class="card"><h4 style="margin:0 0 8px">국가별 종합</h4><div style="display:flex;gap:18px;flex-wrap:wrap;align-items:center">'+donutSVG(parts,tot)+'<div style="flex:1;min-width:300px"><table style="width:100%"><tr><th></th><th>국가</th><th style="text-align:right">고객</th><th style="text-align:right">매출</th><th style="text-align:right">비율</th><th style="text-align:right">1인 평균</th></tr>'
-    +cl.map(function(x,i){return '<tr><td><span style="display:inline-block;width:12px;height:12px;border-radius:3px;background:'+PAL[i%PAL.length]+'"></span></td><td>'+esc(cname(x.co))+'</td><td style="text-align:right">'+x.n+'</td><td style="text-align:right">'+won(x.v)+'</td><td style="text-align:right"><b>'+pct(x.v,tot)+'</b></td><td style="text-align:right">'+won(Math.round(x.v/x.n))+'</td></tr>'}).join('')+'</table></div></div></div>';
+  var st=mStats();
+  h+='<div class="card"><h4 style="margin:0 0 8px">국가별 종합 (점유율)</h4>'+shareBlock(st.cparts,tot,'국가',true)+'</div>';
+  h+='<div class="card"><h4 style="margin:0 0 8px">에이전시별 점유율 <span class="muted" style="font-weight:400">(전체 매출 기준 · 국내 직접 고객 포함)</span></h4>'+shareBlock(st.aparts,tot,'구분',true)+'</div>';
   /* 에이전시 */
   var am={}; rows.filter(function(r){return r.rg!=='국내'}).forEach(function(r){ var k=r.ag||'미지정'; (am[k]=am[k]||[]).push(r); });
   var al=Object.keys(am).map(function(k){ var rs=am[k], s=0,op=0,cu={}; rs.forEach(function(r){ s+=r.net; cu[(r.ch||'')+r.n]=1; r.it.forEach(function(i){ if(i.c==='오픈') op+=i.p; }); }); return {ag:k,rows:rs,v:s,open:op,n:Object.keys(cu).length,fee:feeOfRows(rs,k)}; }).sort(function(a,b){return b.v-a.v});
   var fsum=0; al.forEach(function(a){fsum+=a.fee});
   h+='<div class="card"><h4 style="margin:0 0 8px">에이전시별 매출·수수료 <span class="muted" style="font-weight:400">(해외 고객 · 요율은 직접 고쳐 저장할 수 있어요)</span></h4><div style="overflow:auto"><table style="width:100%"><tr><th>에이전시</th><th style="text-align:right">고객</th><th style="text-align:right">총액</th><th style="text-align:right">오픈</th><th style="text-align:right">그 외</th><th style="text-align:right">일반 요율%</th><th style="text-align:right">오픈 요율%</th><th style="text-align:right">수수료</th><th></th></tr>'
-    +al.map(function(a,i){ var rt=rateOf(a.ag); return '<tr><td><b>'+esc(a.ag)+'</b>'+(rt.set?'':' <span class="chip bad">요율 미설정</span>')+'</td><td style="text-align:right">'+a.n+'</td><td style="text-align:right">'+won(a.v)+'</td><td style="text-align:right">'+won(a.open)+'</td><td style="text-align:right">'+won(a.v-a.open)+'</td><td style="text-align:right"><input id="rt_r'+i+'" value="'+rt.r+'" style="width:54px;text-align:right"></td><td style="text-align:right"><input id="rt_o'+i+'" value="'+rt.o+'" style="width:54px;text-align:right"></td><td style="text-align:right"><b>'+won(a.fee)+'</b></td><td><button class="sec mini" onclick="mStmt('+i+')">정산서</button></td></tr>'; }).join('')
+    +al.map(function(a,i){ var rt=rateOf(a.ag); return '<tr><td><b>'+esc(a.ag)+'</b>'+(rt.set?'':' <span class="chip bad">요율 미설정</span>')+'</td><td style="text-align:right">'+a.n+'</td><td style="text-align:right">'+won(a.v)+'</td><td style="text-align:right">'+won(a.open)+'</td><td style="text-align:right">'+won(a.v-a.open)+'</td><td style="text-align:right"><input id="rt_r'+i+'" value="'+rt.r+'" style="width:54px;text-align:right"></td><td style="text-align:right"><input id="rt_o'+i+'" value="'+rt.o+'" style="width:54px;text-align:right"></td><td style="text-align:right"><b>'+won(a.fee)+'</b></td><td><button class="sec mini" onclick="mStmt('+i+')">정산서</button>'+(a.ag==='미지정'?' <button class="sec mini" onclick="mUnk()">명단</button>':'')+'</td></tr>'; }).join('')
     +'<tr><td><b>합계</b></td><td></td><td style="text-align:right"><b>'+won(ovs)+'</b></td><td></td><td></td><td></td><td></td><td style="text-align:right"><b>'+won(fsum)+'</b></td><td><button class="pri mini" onclick="mSaveRates()">요율 저장</button></td></tr></table></div></div>';
   MD.al=al;
   /* 고객 */
@@ -511,11 +550,11 @@ function mStmt(i){
   mdlOpen(h,true);
 }
 function loadLib(src){ return new Promise(function(res,rej){ var s=document.createElement('script'); s.src=src; s.onload=res; s.onerror=function(){rej(new Error('라이브러리를 불러오지 못했어요 (인터넷 연결 확인)'))}; document.head.appendChild(s); }); }
-async function stmtDl(kind,ag){
+async function stmtDl(kind,ag,id){
   try{
     if(!window.html2canvas) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
-    var el=$('stmt'), cv=await window.html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
-    var name=ag+'_정산서_'+MD.month;
+    var el=$(id||'stmt'), cv=await window.html2canvas(el,{scale:2,backgroundColor:'#ffffff'});
+    var name=id==='sumDoc'?('월전체현황_'+MD.month):(ag+'_정산서_'+MD.month);
     if(kind==='png'){ cv.toBlob(function(b){ dl(name+'.png',b) }); return; }
     if(!window.jspdf) await loadLib('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
     var pdf=new window.jspdf.jsPDF('p','mm','a4'), pw=210, ph=297, m=8, w=pw-m*2, ih=cv.height*w/cv.width, y=0;
