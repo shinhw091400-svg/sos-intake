@@ -90,6 +90,7 @@
   <nav><button id="t1" class="on" onclick="tab(1)">접수</button><button id="t2" onclick="tab(2)">CCG 예약현황</button><button id="t3" onclick="tab(3)">월 전체 현황</button></nav>
 </header>
 <main>
+<div id="kosBox" class="hide" style="margin:0 0 12px;padding:12px;border:1px solid #cdd6e4;border-radius:10px;background:#f6faff"><b>KOS에서 내원 여부·결제 금액 가져오기</b><ol style="margin:6px 0 8px 18px;padding:0"><li>아래 파란 버튼을 <b>북마크 바로 끌어다 놓으세요</b> (처음 한 번만). 안 되면 [주소 복사] 후 새 북마크의 주소(URL) 칸에 붙여넣기.</li><li>KOS(app.kos-solution.com)에 로그인한 화면에서 그 북마크를 누르면 최근 45일 예약의 내원 여부·결제·시술별 금액을 가져와요.</li><li>여기서 [조회]를 누르면 예약마다 표시됩니다.</li></ol><a id="kosLink" href="#" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#1f5fbf;color:#fff;font-weight:700;text-decoration:none" onclick="alert('이 버튼은 클릭하지 말고 북마크 바로 끌어다 놓으세요.');return false">KOS 가져오기</a> <button class="sec mini" onclick="kosCopy()">주소 복사</button> <button class="sec mini" onclick="$('kosBox').classList.add('hide')">닫기</button></div>
 
 <section id="p1">
   <div class="card att">
@@ -132,7 +133,7 @@
       <div style="flex:1;min-width:200px"><label>검색 (이름·연락처·유입경로·시술)</label><input id="q" style="width:100%" placeholder="입력 후 Enter — 비우면 전체" onkeydown="if(event.key==='Enter')load()"></div>
       <div style="align-self:flex-end"><button class="pri" onclick="load()">조회</button> <button class="sec" onclick="syncSos()">SOS 처리상태 새로고침</button> <button class="sec" onclick="kosOpen()">KOS 연동</button></div>
     </div>
-    <div id="kosBox" class="hide" style="margin-top:10px;padding:12px;border:1px solid #cdd6e4;border-radius:10px;background:#f6faff"><b>KOS에서 내원 여부·결제 금액 가져오기</b><ol style="margin:6px 0 8px 18px;padding:0"><li>아래 파란 버튼을 <b>북마크 바로 끌어다 놓으세요</b> (처음 한 번만). 안 되면 [주소 복사] 후 새 북마크의 주소(URL) 칸에 붙여넣기.</li><li>KOS(app.kos-solution.com)에 로그인한 화면에서 그 북마크를 누르면 최근 45일 예약의 내원 여부·결제·시술별 금액을 가져와요.</li><li>여기서 [조회]를 누르면 예약마다 표시됩니다.</li></ol><a id="kosLink" href="#" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#1f5fbf;color:#fff;font-weight:700;text-decoration:none" onclick="alert('이 버튼은 클릭하지 말고 북마크 바로 끌어다 놓으세요.');return false">KOS 가져오기</a> <button class="sec mini" onclick="kosCopy()">주소 복사</button> <button class="sec mini" onclick="$('kosBox').classList.add('hide')">닫기</button></div>
+    
     <div id="listInfo" class="muted" style="margin-top:8px"></div>
   </div>
   <div class="card" style="padding:0;overflow:auto"><table id="tbl"></table></div>
@@ -444,7 +445,7 @@ function mRender(){
   var rows=MD.rows, tot=0,dom=0,ovs=0;
   rows.forEach(function(r){ tot+=r.net; if(r.rg==='국내') dom+=r.net; else ovs+=r.net; });
   var cust=mCust(rows); MD.cust=cust;
-  $('mInfo').innerHTML=rows.length?('<b>'+MD.month+'</b> · 마지막 가져온 시각 '+esc(MD.at)+' · 저장된 달: '+(MD.months.join(', ')||'-')):('<span style="color:var(--bad)">'+MD.month+' 데이터가 아직 없어요. 위 [KOS 연동]의 북마크를 KOS에서 눌러 이 달을 가져오세요.</span>');
+  $('mInfo').innerHTML=rows.length?('<b>'+MD.month+'</b> · 마지막 가져온 시각 '+esc(MD.at)+' · 저장된 달: '+(MD.months.join(', ')||'-')):('<span style="color:var(--bad)">'+MD.month+' 데이터가 아직 없어요. 위 [KOS에서 가져오기]를 눌러 북마크를 받은 뒤, KOS 화면에서 그 북마크를 눌러 이 달을 가져오세요.</span>');
   if(!rows.length){ $('mBody').innerHTML=''; return; }
   var kpi=function(l,v,s){ return '<div style="flex:1;min-width:150px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px"><div class="muted" style="font-size:12px">'+l+'</div><div style="font-size:20px;font-weight:800">'+v+'</div>'+(s?'<div class="muted" style="font-size:12px">'+s+'</div>':'')+'</div>'; };
   var h='<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px">'+kpi('총 매출',won(tot),'고객 '+cust.length+'명 · 결제 '+rows.length+'건')+kpi('국내 매출',won(dom),pct(dom,tot)+' · '+cust.filter(function(c){return c.rg==='국내'}).length+'명')+kpi('해외 매출',won(ovs),pct(ovs,tot)+' · '+cust.filter(function(c){return c.rg!=='국내'}).length+'명')+kpi('1인 평균',won(cust.length?Math.round(tot/cust.length):0),'')+'</div>';
