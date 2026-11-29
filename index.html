@@ -130,8 +130,9 @@
       <div><label>보기</label><select id="qmode" onchange="load()"><option value="all">전체 예약</option><option value="upcoming">오늘 이후</option><option value="past">지난 예약</option></select></div>
       <div><label>정렬</label><select id="qsort" onchange="load()"><option value="upcoming">다가오는 내원일 순</option><option value="oldest">내원일 오래된 순</option><option value="created">접수 최신순</option></select></div>
       <div style="flex:1;min-width:200px"><label>검색 (이름·연락처·유입경로·시술)</label><input id="q" style="width:100%" placeholder="입력 후 Enter — 비우면 전체" onkeydown="if(event.key==='Enter')load()"></div>
-      <div style="align-self:flex-end"><button class="pri" onclick="load()">조회</button> <button class="sec" onclick="syncSos()">SOS 처리상태 새로고침</button></div>
+      <div style="align-self:flex-end"><button class="pri" onclick="load()">조회</button> <button class="sec" onclick="syncSos()">SOS 처리상태 새로고침</button> <button class="sec" onclick="kosOpen()">KOS 연동</button></div>
     </div>
+    <div id="kosBox" class="hide" style="margin-top:10px;padding:12px;border:1px solid #cdd6e4;border-radius:10px;background:#f6faff"><b>KOS에서 내원 여부·결제 금액 가져오기</b><ol style="margin:6px 0 8px 18px;padding:0"><li>아래 파란 버튼을 <b>북마크 바로 끌어다 놓으세요</b> (처음 한 번만). 안 되면 [주소 복사] 후 새 북마크의 주소(URL) 칸에 붙여넣기.</li><li>KOS(app.kos-solution.com)에 로그인한 화면에서 그 북마크를 누르면 최근 45일 예약의 내원 여부·결제·시술별 금액을 가져와요.</li><li>여기서 [조회]를 누르면 예약마다 표시됩니다.</li></ol><a id="kosLink" href="#" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#1f5fbf;color:#fff;font-weight:700;text-decoration:none" onclick="alert('이 버튼은 클릭하지 말고 북마크 바로 끌어다 놓으세요.');return false">KOS 가져오기</a> <button class="sec mini" onclick="kosCopy()">주소 복사</button> <button class="sec mini" onclick="$('kosBox').classList.add('hide')">닫기</button></div>
     <div id="listInfo" class="muted" style="margin-top:8px"></div>
   </div>
   <div class="card" style="padding:0;overflow:auto"><table id="tbl"></table></div>
@@ -150,6 +151,116 @@
 <script>
 var OPT = {routes:[],arrival:[],sosReady:false,today:''}, PARSED = [];
 function $(i){return document.getElementById(i)}
+/* ───── KOS 연동 북마클릿 (KOS 화면에서 실행: 조회만 하고 KOS 데이터는 바꾸지 않음) ───── */
+function kosBookmarklet(URL,KEY){
+  (async function(){
+    if(!/kos-solution\.com$/.test(location.hostname)){alert('KOS(app.kos-solution.com) 화면에서 눌러 주세요.');return}
+    var T=location.pathname.split('/')[1];
+    if(!/^[0-9a-f]{24}$/.test(T)){alert('KOS 병원 화면(예약 현황 등)에서 눌러 주세요.');return}
+    var API='https://api.kos-solution.com/tenants/'+T;
+    var old=document.getElementById('kos-visit-box'); if(old) old.remove();
+    var box=document.createElement('div'); box.id='kos-visit-box';
+    box.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;width:340px;background:#fff;color:#1b1f24;border:1px solid #c9ced6;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:13px/1.5 "Malgun Gothic",sans-serif;padding:14px';
+    box.innerHTML='<b>예약이 ← KOS 내원·결제 가져오기</b> <a href="#" style="float:right;color:#666;text-decoration:none" id="kv-x">×</a><div id="kv-log" style="margin-top:8px;white-space:pre-wrap;max-height:240px;overflow:auto"></div>';
+    document.body.appendChild(box);
+    document.getElementById('kv-x').onclick=function(e){e.preventDefault();box.remove()};
+    var log=function(t){document.getElementById('kv-log').textContent=t};
+    var kq=async function(p,b){
+      for(var a=0;a<3;a++){
+        var r=await fetch(API+p,{method:'POST',credentials:'include',headers:{'content-type':'application/json','kos-client-uri':location.href},body:JSON.stringify(b||{})});
+        if(r.ok) return (await r.json()).data;
+        if(r.status===401||r.status===403) throw new Error('KOS 로그인이 만료됐어요. 다시 로그인 후 눌러 주세요.');
+        await new Promise(function(z){setTimeout(z,700*(a+1))});
+      }
+      throw new Error('KOS 조회 실패: '+p);
+    };
+    var gs=async function(fn,args){
+      var r=await fetch(URL,{method:'POST',headers:{'content-type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args})});
+      var j=await r.json(); if(!j.ok) throw new Error(j.error); return j.data;
+    };
+    var kst=function(iso){return new Date(new Date(iso).getTime()+9*3600e3).toISOString().slice(0,10)};
+    var toks=function(s){return String(s||'').replace(/^\s*\[[^\]]*\]\s*/,'').toUpperCase().replace(/[^A-Zㄱ-힣一-鿿]+/g,' ').trim().split(/\s+/).filter(Boolean).sort()};
+    var nk=function(s){return toks(s).join(' ')};
+    var ak=function(s){return toks(s).join('').split('').sort().join('')};
+    try{
+      log('예약이에서 확인할 예약 목록을 가져오는 중…');
+      var pend=await gs('kosPending',[KEY]);
+      log('KOS 고객 목록을 불러오는 중… (예약 '+pend.length+'건)');
+      var vis=await kq('/v1/visitor/queries/get-visitors',{});
+      var byN={},byA={};
+      vis.forEach(function(v){var a=nk(v.name),b=ak(v.name);(byN[a]=byN[a]||[]).push(v);(byA[b]=byA[b]||[]).push(v)});
+      var bd=function(v){return String(v.dateOfBirth||'').slice(0,10)};
+      var pick=function(p){
+        var c=byN[nk(p.name)]||[];
+        if(p.birth){
+          var m=c.filter(function(v){return bd(v)===p.birth}); if(m.length) return m[0];
+          if(c.length&&!c.some(bd)) return c[0];
+          var m2=(byA[ak(p.name)]||[]).filter(function(v){return bd(v)===p.birth}); return m2[0]||null;
+        }
+        return c.length===1?c[0]:null;
+      };
+      var out=[],done=0,idx=0;
+      var one=async function(p){
+        var v=pick(p);
+        if(!v){out.push({id:p.id,status:'KOS 미등록',visitDate:'',paid:0,prepaid:0,items:[],chart:''});return}
+        var sc=(await kq('/schedule/v1/queries/get-schedule-summaries',{visitorId:v.id,sort:{by:'startDateTimeUtc',order:'DESC'}}))||[];
+        var ps=(await kq('/purchase/v1/queries/get-purchase-summaries-by-visitor-id',{visitorId:v.id}))||[];
+        var s=sc.filter(function(x){return x.reservation&&x.reservation.startDateTimeUtc&&kst(x.reservation.startDateTimeUtc)===p.date})[0];
+        var paid=0,prepaid=0,items=[],pays=0;
+        ps.forEach(function(pu){
+          var ts=(pu.transactions||[]).filter(function(t){return kst(t.createdDateTimeUtc)===p.date});
+          if(!ts.length) return; pays++;
+          ts.forEach(function(t){var a=(t.price||{}).value||0; if(t.paymentType==='PREPAID_CARD') prepaid+=a; else paid+=a});
+          (pu.items||[]).forEach(function(i){
+            var pr=i.adjustPriceV2||i.priceV2||{};
+            items.push({t:(i.optionConfiguration&&i.optionConfiguration.title)||(i.prepaidCardConfiguration&&i.prepaidCardConfiguration.title)||(i.etceteraConfiguration&&i.etceteraConfiguration.title)||i.type,a:((pr.amount||{}).value)||0});
+          });
+        });
+        var st;
+        if(pays||(s&&s.flowStep==='COMPLETED')) st='내원 완료';
+        else if(s&&s.reservation.status==='NO_SHOW') st='노쇼';
+        else if(s&&s.reservation.status==='CANCELED') st='KOS 취소';
+        else if(s) st='KOS 예약됨';
+        else st='KOS 일정 없음';
+        out.push({id:p.id,status:st,visitDate:(st==='내원 완료'?p.date:''),paid:paid,prepaid:prepaid,items:items,chart:v.chartNumber||''});
+      };
+      var worker=async function(){
+        while(idx<pend.length){
+          var p=pend[idx++];
+          try{await one(p)}catch(e){if(/로그인/.test(e.message))throw e}
+          done++; if(done%5===0)log('KOS 조회 중… '+done+'/'+pend.length);
+        }
+      };
+      await Promise.all([worker(),worker(),worker(),worker(),worker()]);
+      log('예약이로 보내는 중…');
+      var res=await gs('kosPush',[KEY,out]);
+      var n=function(s){return out.filter(function(x){return x.status===s}).length};
+      log('완료! '+res.saved+'건 반영\n· 내원 완료 '+n('내원 완료')+' · 노쇼 '+n('노쇼')+' · KOS 취소 '+n('KOS 취소')+'\n· KOS 예약됨 '+n('KOS 예약됨')+' · 일정 없음 '+n('KOS 일정 없음')+' · KOS 미등록 '+n('KOS 미등록')+(res.auto?'\n· 내원 체크 자동 표시 '+res.auto+'건':'')+'\n\n예약이 화면에서 [조회]를 누르면 보입니다.');
+    }catch(e){ log('오류: '+(e&&e.message||e)); }
+  })();
+}
+function kosOpen(){
+  call('kosInfo',[],function(k){
+    var js='('+kosBookmarklet.toString()+')('+JSON.stringify(k.url)+','+JSON.stringify(k.key)+')';
+    $('kosBox').classList.remove('hide');
+    $('kosLink').setAttribute('href','javascript:'+encodeURIComponent(js));
+    window.KOSJS='javascript:'+js;
+  });
+}
+function kosCopy(){ var t=window.KOSJS||''; try{ navigator.clipboard.writeText(t).then(function(){alert('복사했어요. 새 북마크의 주소(URL) 칸에 붙여넣으세요.')}) }catch(e){ prompt('이 주소를 복사하세요',t) } }
+function kosToggle(id){ var e=document.getElementById('kd_'+id); if(e) e.classList.toggle('hide'); }
+function won(n){ return (Number(n)||0).toLocaleString()+'원'; }
+function kosCell(r){
+  if(!r.kosStatus) return '';
+  var s=r.kosStatus, cls=s==='내원 완료'?'ok':(s==='노쇼'||s==='KOS 취소'?'bad':'warn');
+  var h='<div style="margin-top:6px"><span class="chip '+cls+'">KOS '+esc(s)+'</span>';
+  if(s==='내원 완료'){
+    h+=' <b>'+won(r.kosPaid)+'</b>'+(r.kosPrepaid?' <span class="muted">(선불권 '+won(r.kosPrepaid)+')</span>':'')+' <a href="#" style="font-size:11px" onclick="kosToggle(\''+r['접수번호']+'\');return false">내역</a>';
+    h+='<div id="kd_'+r['접수번호']+'" class="hide" style="margin-top:4px;font-size:12px;border-top:1px dashed #ccc;padding-top:4px">'+((r.kosItems||[]).length?(r.kosItems||[]).map(function(i){return esc(i.t)+' · <b>'+won(i.a)+'</b>'}).join('<br>'):'<span class="muted">품목 내역 없음</span>')+(r.kosChart?'<div class="muted">차트 '+esc(r.kosChart)+'</div>':'')+'</div>';
+  }
+  return h+'<div class="muted" style="font-size:10px">KOS 확인 '+esc((r.kosAt||'').slice(5))+'</div></div>';
+}
+
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 var LASTSYNC=0;
 function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
@@ -336,7 +447,7 @@ function load(){
         +'<td>'+esc(r['국적'])+'<br>통역 '+esc(r['통역']||'-')+(r['신규재진']?'<br><span class="chip '+(r['신규재진']==='신규'?'ok':'')+'">'+esc(r['신규재진'])+'</span>':'')+'</td><td>'+esc(r['희망시술']||'-')+(r['시술원문']&&r['시술원문']!==r['희망시술']?'<br><span class="muted" style="font-size:11px">원문: '+esc(r['시술원문'])+'</span>':'')+'</td>'
         +'<td><b>'+esc(r['유입경로']||'미입력')+'</b><br>'+esc(r['연락처']||'')+(r['메모']?'<br><span class="muted">'+esc(r['메모'])+'</span>':'')+'</td>'
         +'<td><span class="chip a-'+ac+'">'+esc(r['SOS계정']||'')+'</span> <span class="chip '+sc+'">'+esc(sos)+'</span>'+(r['병원처리']?'<br><span class="chip '+(r['병원처리']==='병원 완료'?'ok':'warn')+'">'+esc(r['병원처리']==='병원 완료'?'병원 확정 완료':r['병원처리'])+'</span>'+(r['병원확정']?'<div class="muted" style="font-size:11px">확정 '+esc(r['병원확정'])+(r['희망일']&&String(r['병원확정']).slice(0,10)!==r['희망일']?' <b style="color:var(--bad)">(희망일과 다름)</b>':'')+'</div>':''):'')+((sc==='ok'||canceled)?'':'<br><button class="sec mini" onclick="sendOne(\''+id+'\')">SOS로 넘기기</button><br><a href="#" style="font-size:11px" onclick="manual(\''+id+'\');return false">수동등록 표시</a>')+'</td>'
-        +'<td>'+(miss?'<span class="chip bad">내원 미확인</span><br>':'')+(canceled?'<span class="chip bad">취소됨</span>':'<label class="vchk"><input type="checkbox"'+(r['도착상태']==='도착'?' checked':'')+' onchange="arr(\''+id+'\',this.checked?\'도착\':\'\')"> 내원함</label>'+(r['도착상태']&&r['도착상태']!=='도착'?'<span class="chip warn">'+esc(r['도착상태'])+'</span>':'')+(r['실제내원일']&&r['도착상태']==='도착'?'<div class="muted" style="font-size:11px">'+esc(r['실제내원일'])+' 확인</div>':''))+'</td></tr>';
+        +'<td>'+(miss?'<span class="chip bad">내원 미확인</span><br>':'')+(canceled?'<span class="chip bad">취소됨</span>':'<label class="vchk"><input type="checkbox"'+(r['도착상태']==='도착'?' checked':'')+' onchange="arr(\''+id+'\',this.checked?\'도착\':\'\')"> 내원함</label>'+(r['도착상태']&&r['도착상태']!=='도착'?'<span class="chip warn">'+esc(r['도착상태'])+'</span>':'')+(r['실제내원일']&&r['도착상태']==='도착'?'<div class="muted" style="font-size:11px">'+esc(r['실제내원일'])+' 확인</div>':''))+kosCell(r)+'</td></tr>';
     });
     $('tbl').innerHTML=h;
     var el=document.getElementById('todayRow'); if(el&&!q&&sort==='oldest') el.scrollIntoView({block:'start'});
