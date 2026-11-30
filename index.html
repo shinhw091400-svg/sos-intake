@@ -436,7 +436,20 @@ function mInit(){
 function mLoad(){
   MD.month=$('mMonth').value||curMonth();
   $('mInfo').textContent='불러오는 중…';
-  call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); });
+  call('kosAssigns',[MD.month],function(as){ MD.assign=as||{}; call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } var a=MD.assign[ckey(r)]; if(a){ r.ag=a; r.man=1; } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); }); });
+}
+function ckey(r){ return (r.ch||'')+'|'+r.n; }
+function agList(){ var m={}; Object.keys(DEF_RATES).forEach(function(k){m[k]=1}); Object.keys(MD.rates||{}).forEach(function(k){m[k]=1}); (MD.rows||[]).forEach(function(r){ if(r.rg!=='국내'&&r.ag&&r.ag!=='미지정') m[r.ag]=1; }); Object.keys(MD.assign||{}).forEach(function(k){m[MD.assign[k]]=1}); return Object.keys(m).sort(); }
+function agSelect(k,cur,nm){ var o='<option value="">'+(cur?'(미지정으로 되돌리기)':'— 에이전시 선택 —')+'</option>'+agList().map(function(a){return '<option value="'+esc(a)+'"'+(a===cur?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'<option value="__new">＋ 새 에이전시 직접 입력…</option>'; return '<select data-k="'+esc(k)+'" data-n="'+esc(nm)+'" onchange="mAssign(this)">'+o+'</select>'; }
+function mAssign(el){
+  var k=el.getAttribute('data-k'), nm=el.getAttribute('data-n'), v=el.value;
+  if(v==='__new'){ v=(prompt('새 에이전시 이름을 입력하세요')||'').trim(); if(!v){ el.selectedIndex=0; return; } }
+  call('kosAssign',[MD.month,k,nm,v],function(){
+    if(v) MD.assign[k]=v; else delete MD.assign[k];
+    MD.rows.forEach(function(r){ if(ckey(r)!==k) return; if(v){ r.ag=v; r.man=1; } else { r.ag='미지정'; delete r.man; } });
+    var open=$('mdl')&&!$('mdl').classList.contains('hide')&&/미지정 고객/.test($('mdl').textContent||'');
+    mRender(); if(open) mUnk();
+  });
 }
 function rateOf(ag){ var r=MD.rates[ag], v=(r&&r.v)||''; if(r&&r.r!==''&&r.r!=null) return {r:Number(r.r)||0,o:(r.o===''||r.o==null)?(Number(r.r)||0):Number(r.o),set:true,v:v}; var d=DEF_RATES[ag]; return d?{r:d[0],o:d[1],set:true,v:v}:{r:0,o:0,set:false,v:v}; }
 function feeOfRows(rows,ag){ var rt=rateOf(ag), f=0; rows.forEach(function(r){ r.it.forEach(function(i){ f+=i.p*(i.c==='오픈'?rt.o:rt.r)/100; }); }); return Math.round(f); }
@@ -487,8 +500,8 @@ function mSum(){
 function mUnk(){
   var m={}; MD.rows.filter(function(r){return r.rg!=='국내'&&(!r.ag||r.ag==='미지정')}).forEach(function(r){ var k=(r.ch||'')+'|'+r.n; var x=m[k]||(m[k]={n:r.n,ch:r.ch,co:r.co,fn:r.fn,bs:r.bs,mm:r.mm,net:0,d:{}}); x.net+=r.net; x.d[r.d]=1; });
   var l=Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.net-a.net});
-  var h='<h3 style="margin:0 0 10px;color:var(--blue)">에이전시 미지정 고객 ('+l.length+'명)</h3><div class="muted" style="margin-bottom:8px">예약 메모와 KOS 유입경로 어디에도 에이전시가 없는 고객이에요. KOS 예약 메모에 에이전시 이름을 적거나 유입경로를 고치면 다음에 가져올 때 분류돼요.</div><table style="width:100%"><tr><th>차트</th><th>이름</th><th>국가</th><th>방문일</th><th>KOS 유입경로</th><th>예약 메모</th><th style="text-align:right">결제액</th></tr>'
-   +l.map(function(x){return '<tr><td>'+esc(x.ch)+'</td><td><b>'+esc(x.n)+'</b></td><td>'+esc(cname(x.co))+'</td><td>'+esc(Object.keys(x.d).sort().map(function(d){return d.slice(5)}).join(', '))+'</td><td>'+esc(x.fn||'(없음)')+'</td><td style="font-size:11px;max-width:260px">'+esc(x.mm||'')+'</td><td style="text-align:right">'+won(x.net)+'</td></tr>'}).join('')
+  var h='<h3 style="margin:0 0 10px;color:var(--blue)">에이전시 미지정 고객 ('+l.length+'명)</h3><div class="muted" style="margin-bottom:8px">예약 메모와 KOS 유입경로 어디에도 에이전시가 없는 고객이에요. 누구인지 확인한 뒤 오른쪽 드롭다운에서 에이전시를 고르면 바로 반영되고 저장돼요. (KOS 메모를 고쳐서 다시 가져와도 돼요.)</div><table style="width:100%"><tr><th>차트</th><th>이름</th><th>국가</th><th>방문일</th><th>KOS 유입경로</th><th>예약 메모</th><th style="text-align:right">결제액</th><th>에이전시 지정</th></tr>'
+   +l.map(function(x){return '<tr><td>'+esc(x.ch)+'</td><td><b>'+esc(x.n)+'</b></td><td>'+esc(cname(x.co))+'</td><td>'+esc(Object.keys(x.d).sort().map(function(d){return d.slice(5)}).join(', '))+'</td><td>'+esc(x.fn||'(없음)')+'</td><td style="font-size:11px;max-width:260px">'+esc(x.mm||'')+'</td><td style="text-align:right">'+won(x.net)+'</td><td>'+agSelect((x.ch||'')+'|'+x.n,'',x.n)+'</td></tr>'}).join('')
    +'</table><div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose()">닫기</button></div>';
   mdlOpen(h,true);
 }
@@ -527,7 +540,7 @@ function mCustList(){
   var q=($('mq')&&$('mq').value||'').trim().toLowerCase();
   var list=(MD.cust||[]).map(function(c,i){c._i=i;return c}).filter(function(c){ return !q||[c.n,cname(c.co),c.ag,c.rg,c.ch].join(' ').toLowerCase().indexOf(q)>=0; }).sort(function(a,b){return b.net-a.net});
   $('mCustTbl').innerHTML='<tr><th>차트</th><th>이름</th><th>생년월일</th><th>국가</th><th>구분</th><th>에이전시</th><th>방문일</th><th style="text-align:right">결제 총액</th><th></th></tr>'
-    +list.map(function(c){return '<tr><td>'+esc(c.ch)+'</td><td><b>'+esc(c.n)+'</b></td><td>'+esc(c.b)+'</td><td>'+esc(cname(c.co))+'</td><td>'+esc(c.rg)+'</td><td>'+esc(c.ag||'-')+'</td><td>'+esc(c.vd.map(function(d){return d.slice(5)}).join(', '))+'</td><td style="text-align:right"><b>'+won(c.net)+'</b>'+(c.pp?'<div class="muted" style="font-size:11px">선불권 '+won(c.pp)+'</div>':'')+'</td><td><button class="sec mini" onclick="mCustDetail('+c._i+')">상세</button></td></tr>'}).join('');
+    +list.map(function(c){return '<tr><td>'+esc(c.ch)+'</td><td><b>'+esc(c.n)+'</b></td><td>'+esc(c.b)+'</td><td>'+esc(cname(c.co))+'</td><td>'+esc(c.rg)+'</td><td>'+(c.rg==='국내'?esc(c.ag||'-'):agSelect(c.ch+'|'+c.n,c.ag&&c.ag!=='미지정'?c.ag:'',c.n)+(c.rows.some(function(r){return r.man})?' <span class="muted" style="font-size:11px">수동</span>':''))+'</td><td>'+esc(c.vd.map(function(d){return d.slice(5)}).join(', '))+'</td><td style="text-align:right"><b>'+won(c.net)+'</b>'+(c.pp?'<div class="muted" style="font-size:11px">선불권 '+won(c.pp)+'</div>':'')+'</td><td><button class="sec mini" onclick="mCustDetail('+c._i+')">상세</button></td></tr>'}).join('');
 }
 function mCustDetail(i){
   var c=MD.cust[i]; if(!c) return;
