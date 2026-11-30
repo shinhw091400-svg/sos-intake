@@ -87,7 +87,7 @@
   </div>
 </div>
 <header><h1>예약이</h1>
-  <nav><button id="t1" class="on" onclick="tab(1)">접수</button><button id="t2" onclick="tab(2)">CCG 예약현황</button><button id="t3" onclick="tab(3)">월 전체 현황</button></nav>
+  <nav><button id="t1" class="on" onclick="tab(1)">접수</button><button id="t2" onclick="tab(2)">CCG 예약현황</button><button id="t3" onclick="tab(3)">월 전체 현황</button><button id="t4" onclick="tab(4)">KOS 예약 전체</button></nav>
 </header>
 <main>
 <div id="kosBox" class="hide" style="margin:0 0 12px;padding:12px;border:1px solid #cdd6e4;border-radius:10px;background:#f6faff"><b>KOS에서 내원 여부·결제 금액 가져오기</b><ol style="margin:6px 0 8px 18px;padding:0"><li>아래 파란 버튼을 <b>북마크 바로 끌어다 놓으세요</b> (처음 한 번만). 안 되면 [주소 복사] 후 새 북마크의 주소(URL) 칸에 붙여넣기.</li><li>KOS(app.kos-solution.com)에 로그인한 화면에서 그 북마크를 누르면 최근 45일 예약의 내원 여부·결제·시술별 금액을 가져와요.</li><li>여기서 [조회]를 누르면 예약마다 표시됩니다.</li></ol><a id="kosLink" href="#" style="display:inline-block;padding:8px 14px;border-radius:8px;background:#1f5fbf;color:#fff;font-weight:700;text-decoration:none" onclick="alert('이 버튼은 클릭하지 말고 북마크 바로 끌어다 놓으세요.');return false">KOS 가져오기</a> <button class="sec mini" onclick="kosCopy()">주소 복사</button> <button class="sec mini" onclick="$('kosBox').classList.add('hide')">닫기</button></div>
@@ -150,6 +150,22 @@
   <div id="mBody"></div>
 </section>
 
+<section id="p4" class="hide">
+  <div class="card">
+    <div class="row">
+      <div><label>기간</label><select id="sPer" onchange="sRender()"><option value="up">오늘 이후</option><option value="past">지난 예약</option><option value="all">전체</option></select></div>
+      <div><label>SOS 계정</label><select id="sAcc" onchange="sRender()"><option value="">전체</option><option value="본사01">본사01</option><option value="루하01">루하01</option></select></div>
+      <div><label>에이전시</label><select id="sAg" onchange="sRender()"><option value="">전체</option></select></div>
+      <div><label>예약이 등록</label><select id="sReg" onchange="sRender()"><option value="">전체</option><option value="no">예약이에 없는 것만</option><option value="yes">등록된 것만</option></select></div>
+      <div><label>상태</label><select id="sSt" onchange="sRender()"><option value="act">취소 제외</option><option value="">취소 포함</option></select></div>
+      <div style="flex:1;min-width:180px"><label>검색 (이름·차트·메모)</label><input id="sQ" style="width:100%" oninput="sRender()" placeholder="입력하면 바로 걸러져요"></div>
+      <div style="align-self:flex-end"><button class="pri" onclick="sInit()">새로 조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button></div>
+    </div>
+    <div id="sInfo" class="muted" style="margin-top:8px"></div>
+  </div>
+  <div class="card" style="padding:0;overflow:auto"><table id="sTbl" style="width:100%"></table></div>
+</section>
+
 </main>
 <div id="mdl" class="hide" style="position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:24px 10px">
   <div id="mdlBox" class="card" style="width:100%;max-width:520px;margin:0"><div id="mdlBody"></div></div>
@@ -179,7 +195,7 @@ function kosBookmarklet(URL,KEY){
     box.style.cssText='position:fixed;top:16px;right:16px;z-index:2147483647;width:360px;background:#fff;color:#1b1f24;border:1px solid #c9ced6;border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.25);font:13px/1.5 "Malgun Gothic",sans-serif;padding:14px';
     box.innerHTML='<b>예약이 ← KOS 가져오기</b> <a href="#" style="float:right;color:#666;text-decoration:none" id="kv-x">×</a>'
       +'<div style="margin:8px 0">월 전체 현황으로 가져올 달 <input id="kv-m" type="month" value="'+ym+'" style="padding:4px;border:1px solid #c9ced6;border-radius:6px"></div>'
-      +'<div style="margin-bottom:8px;color:#555;font-size:12px">① 최근 45일 예약의 내원·결제 확인 ② 선택한 달 전체 고객·결제 내역 (월 현황용)</div>'
+      +'<div style="margin-bottom:8px;color:#555;font-size:12px">① 최근 45일 예약의 내원·결제 확인 ② 선택한 달 전체 고객·결제 내역 (월 현황용) ③ KOS 예약 전체(지난 14일~앞으로 150일)</div>'
       +'<button id="kv-go" style="width:100%;padding:8px;border:0;border-radius:6px;background:#1f5fbf;color:#fff;font-weight:700;cursor:pointer">가져오기 시작</button>'
       +'<div id="kv-log" style="margin-top:8px;white-space:pre-wrap;max-height:240px;overflow:auto"></div>';
     document.body.appendChild(box);
@@ -293,7 +309,7 @@ function kosBookmarklet(URL,KEY){
       if(fa) return {agency:fa,basis:'유입경로 '+fn};
       return {agency:'미지정',basis:fn?'유입경로 '+fn+' (설정에 없음)':'메모·유입경로 없음'};
     };
-    var NOT_AG=/통역|필요|원상|예약|상담|시술|주사|리프팅|문의|가능|취소|변경|확인|재방문|신규|동행|호텔|대기|안내/;
+    var NOT_AG=/통역|필요|원상|예약|상담|시술|주사|리프팅|문의|가능|취소|변경|확인|재방문|신규|동행|호텔|대기|안내|재진|에이전시|홈페이지|체험단|협찬|인스타|블로그|sns/i;
     var memoAgencyTokens=function(memos){
       var out=[];
       memos.forEach(function(m){
@@ -373,12 +389,47 @@ function kosBookmarklet(URL,KEY){
       return '② '+month+' 월 데이터: 고객 '+vids.length+'명 · 결제 '+rows.length+'건';
     };
 
+    /* ③ KOS 예약 전체 (지난 14일 ~ 앞으로 150일) */
+    var collectSched=async function(){
+      log('③ KOS 예약 전체를 가져오는 중…');
+      var t0=Date.now(), DAY=86400e3, from=new Date(Math.floor((t0+9*3600e3)/DAY)*DAY-9*3600e3-14*DAY), all=[], seen={};
+      for(var k=0;k<6;k++){
+        var a=new Date(from.getTime()+k*30*DAY), b=new Date(a.getTime()+30*DAY);
+        var list=(await kq('/schedule/v1/queries/get-schedules',{startDateTimeUtc:a.toISOString(),endDateTimeUtc:b.toISOString()}))||[];
+        list.forEach(function(x){ if(!seen[x.id]){ seen[x.id]=1; all.push(x); } });
+        log('③ KOS 예약 조회 중… '+all.length+'건');
+      }
+      var rows=[];
+      all.forEach(function(x){
+        var r=x.reservation, vi=x.visitor; if(!r||!r.startDateTime||!vi||x.deleted) return;
+        var fn=(r.funnel&&r.funnel.funnel&&r.funnel.funnel.name)||'';
+        var memos=[r.reservationMemo||'',vi.memo||''].filter(Boolean);
+        var rg=regionOf(vi), ag='';
+        if(rg!=='국내'){
+          var d1=detectAgency(memos,fn); ag=d1.agency;
+          if(ag==='미지정'||/^유입경로/.test(d1.basis)){
+            var mt=memoAgencyTokens(memos).filter(function(t){return !AGENCIES.some(function(a){return a.name===t||a.keywords.indexOf(t)>=0})});
+            if(mt.length) ag=mt[0]; else if(ag==='미지정'){ var fm=String(fn).match(/^(.+?)\s*\(에이전시\)$/); if(fm) ag=fm[1].trim(); }
+          }
+        }
+        var st=r.status==='CANCELED'?'취소':r.status==='NO_SHOW'?'노쇼':(x.flowStep==='COMPLETED'||r.status==='COMPLETED')?'내원 완료':'예약';
+        var kt=new Date(new Date(r.startDateTime).getTime()+9*3600e3).toISOString();
+        rows.push({i:x.id,d:kt.slice(0,10),t:kt.slice(11,16),n:vi.name||'',ch:vi.chartNumber||'',b:bd(vi),nat:vi.nationality||'',co:countryOf(vi),rg:rg,fn:fn,ag:ag,mm:String(r.reservationMemo||'').slice(0,240),st:st,nw:vi.isNew?1:0});
+      });
+      rows.sort(function(a,b){return a.d+a.t<b.d+b.t?-1:1});
+      log('③ 예약이로 보내는 중… ('+rows.length+'건)');
+      for(var i=0;i<rows.length||i===0;i+=60) await gs('kosSchedPush',[KEY,i===0,rows.slice(i,i+60)]);
+      return '③ KOS 예약 전체: '+rows.length+'건 (취소 '+rows.filter(function(r){return r.st==='취소'}).length+'건 포함)';
+    };
+
     document.getElementById('kv-go').onclick=async function(){
       var btn=this; btn.disabled=true; var msgs=[];
       try{
         msgs.push(await syncVisits()); log(msgs.join('\n'));
         var mon=document.getElementById('kv-m').value||ym;
         msgs.push(await collectMonth(mon));
+        log(msgs.join('\n'));
+        msgs.push(await collectSched());
         log('완료!\n'+msgs.join('\n')+'\n\n예약이 화면에서 새로 조회하면 보입니다.');
       }catch(e){ log(msgs.join('\n')+'\n오류: '+(e&&e.message||e)); }
       btn.disabled=false;
@@ -437,6 +488,41 @@ function mLoad(){
   MD.month=$('mMonth').value||curMonth();
   $('mInfo').textContent='불러오는 중…';
   call('kosAssigns',[MD.month],function(as){ MD.assign=as||{}; call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } var a=MD.assign[ckey(r)]; if(a){ r.ag=a; r.man=1; } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); }); });
+}
+/* ───── KOS 예약 전체 ───── */
+var SD={rows:[],at:'',res:null};
+function sToks(s){ return String(s||'').replace(/^\s*[\[(][^\])]*[\])]\s*/,'').toUpperCase().replace(/[^A-Zㄱ-힣一-鿿]+/g,' ').trim().split(/\s+/).filter(Boolean).sort().join(' '); }
+function sInit(){
+  $('sInfo').textContent='불러오는 중…';
+  call('kosSchedGet',[],function(d){ SD.rows=d.rows||[]; SD.at=d.at||''; call('listReservations',[{mode:'all',q:'',sort:'upcoming'}],function(r){ SD.res=r||[]; sRender(); }); });
+}
+function sAcct(r){ return (r.co==='CN'||r.co==='HK'||/루하/.test((r.fn||'')+(r.mm||'')))?'루하01':'본사01'; }
+function sRender(){
+  var rows=SD.rows||[]; if(!rows.length){ $('sInfo').innerHTML='<span style="color:var(--bad)">KOS 예약 데이터가 아직 없어요. [KOS에서 가져오기]로 북마크를 받아 KOS 화면에서 눌러 주세요.</span>'; $('sTbl').innerHTML=''; return; }
+  var idx={}; (SD.res||[]).forEach(function(x){ var k=sToks(x['환자명'])+'|'+String(x['희망일']||'').slice(0,10); (idx[k]=idx[k]||[]).push(x); });
+  rows.forEach(function(r){ var c=idx[sToks(r.n)+'|'+r.d]||[]; if(r.b&&c.length){ c=c.filter(function(x){return !x['생년월일']||String(x['생년월일']).slice(0,10)===r.b}); } r._reg=c.length?c[0]:null; r._acc=sAcct(r); });
+  var today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+  var per=$('sPer').value, acc=$('sAcc').value, ag=$('sAg').value, reg=$('sReg').value, sst=$('sSt').value, q=($('sQ').value||'').trim().toLowerCase();
+  var agSet={}; rows.forEach(function(r){ agSet[r.rg==='국내'?'국내(직접)':(r.ag||'미지정')]=1; });
+  $('sAg').innerHTML='<option value="">전체</option>'+Object.keys(agSet).sort().map(function(a){return '<option value="'+esc(a)+'"'+(a===ag?' selected':'')+'>'+esc(a)+'</option>'}).join('');
+  var list=rows.filter(function(r){
+    if(per==='up'&&r.d<today) return false; if(per==='past'&&r.d>=today) return false;
+    if(sst==='act'&&r.st==='취소') return false;
+    if(acc&&r._acc!==acc) return false;
+    if(ag&&(r.rg==='국내'?'국내(직접)':(r.ag||'미지정'))!==ag) return false;
+    if(reg==='no'&&r._reg) return false; if(reg==='yes'&&!r._reg) return false;
+    if(q&&[r.n,r.ch,r.mm,r.fn,r.ag].join(' ').toLowerCase().indexOf(q)<0) return false;
+    return true;
+  });
+  list.sort(function(a,b){ return per==='past'?(a.d+a.t<b.d+b.t?1:-1):(a.d+a.t<b.d+b.t?-1:1); });
+  var nR=list.filter(function(r){return r._acc==='루하01'}).length, nNo=list.filter(function(r){return !r._reg&&r.st!=='취소'}).length;
+  $('sInfo').innerHTML='KOS 예약 <b>'+list.length+'건</b> (루하01 '+nR+' · 본사01 '+(list.length-nR)+') · 예약이에 없는 예약 <b style="color:var(--bad)">'+nNo+'건</b> · 가져온 시각 '+esc(SD.at);
+  var wd=['일','월','화','수','목','금','토'], h='<tr><th>시간</th><th>환자</th><th>국가</th><th>SOS 계정</th><th>에이전시</th><th>KOS 유입경로</th><th>예약 메모</th><th>KOS 상태</th><th>예약이 등록</th></tr>', last='';
+  list.forEach(function(r){
+    if(r.d!==last){ last=r.d; var dt=new Date(r.d+'T00:00:00Z'), cnt=list.filter(function(x){return x.d===r.d}).length; h+='<tr><td colspan="9" style="background:#fff4e5;font-weight:700;color:#9a5b00">'+r.d.slice(5).replace('-','/')+'('+wd[dt.getUTCDay()]+')'+(r.d===today?' · 오늘':'')+' <span class="muted" style="font-weight:400">· '+cnt+'건</span></td></tr>'; }
+    h+='<tr'+(!r._reg&&r.st!=='취소'?' style="background:#fff7f7"':'')+'><td><b>'+esc(r.t)+'</b></td><td><b>'+esc(r.n)+'</b>'+(r.nw?' <span class="chip">신규</span>':'')+'<div class="muted" style="font-size:12px">'+esc(r.b)+(r.ch?' · 차트 '+esc(r.ch):'')+'</div></td><td>'+esc(cname(r.co))+'</td><td>'+(r._acc==='루하01'?'<span class="chip" style="background:#fde8f1;color:#b0235f">루하01</span>':'<span class="chip">본사01</span>')+'</td><td>'+esc(r.rg==='국내'?'국내(직접)':(r.ag||'미지정'))+'</td><td>'+esc(r.fn||'')+'</td><td style="font-size:12px;max-width:300px">'+esc(r.mm||'')+'</td><td>'+esc(r.st)+'</td><td>'+(r._reg?'<span class="chip ok">등록됨</span><div class="muted" style="font-size:11px">'+esc(r._reg['SOS상태']||'')+'</div>':(r.st==='취소'?'<span class="muted">-</span>':'<span class="chip bad">예약이에 없음</span>'))+'</td></tr>';
+  });
+  $('sTbl').innerHTML=h;
 }
 function ckey(r){ return (r.ch||'')+'|'+r.n; }
 function agList(){ var m={}; Object.keys(DEF_RATES).forEach(function(k){m[k]=1}); Object.keys(MD.rates||{}).forEach(function(k){m[k]=1}); (MD.rows||[]).forEach(function(r){ if(r.rg!=='국내'&&r.ag&&r.ag!=='미지정') m[r.ag]=1; }); Object.keys(MD.assign||{}).forEach(function(k){m[MD.assign[k]]=1}); return Object.keys(m).sort(); }
@@ -606,7 +692,7 @@ async function stmtDl(kind,ag,id){
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 var LASTSYNC=0;
-function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); if(n===3){ mInit(); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
+function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); $('p4').classList.toggle('hide',n!==4); $('t4').classList.toggle('on',n===4); if(n===4){ sInit(); } if(n===3){ mInit(); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
 function fail(e){ alert('오류: '+(e&&e.message||e)); }
 function msg(el,cls,t){ $(el).innerHTML='<div class="msg '+cls+'">'+t+'</div>'; }
 
