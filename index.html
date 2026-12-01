@@ -484,10 +484,10 @@ function mInit(){
   if(!MD.month){ MD.month=curMonth(); $('mMonth').value=MD.month; }
   call('kosRates',[],function(r){ MD.rates=r||{}; mLoad(); });
 }
-function mLoad(){
+function mLoad(cb){
   MD.month=$('mMonth').value||curMonth();
   $('mInfo').textContent='불러오는 중…';
-  call('kosAssigns',[MD.month],function(as){ MD.assign=as||{}; call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } var a=MD.assign[ckey(r)]; if(a){ r.ag=a; r.man=1; } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); }); });
+  call('kosAssigns',[MD.month],function(as){ MD.assign=as||{}; call('kosMonthGet',[MD.month],function(d){ MD.rows=(d.rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } var a=MD.assign[ckey(r)]; if(a){ r.ag=a; r.man=1; } return r; }); MD.at=d.at||''; MD.months=d.months||[]; mRender(); if(cb) cb(); }); });
 }
 /* ───── KOS 예약 전체 ───── */
 var SD={rows:[],at:'',res:null};
@@ -526,15 +526,16 @@ function sRender(){
 }
 function ckey(r){ return (r.ch||'')+'|'+r.n; }
 function agList(){ var m={}; Object.keys(DEF_RATES).forEach(function(k){m[k]=1}); Object.keys(MD.rates||{}).forEach(function(k){m[k]=1}); (MD.rows||[]).forEach(function(r){ if(r.rg!=='국내'&&r.ag&&r.ag!=='미지정') m[r.ag]=1; }); Object.keys(MD.assign||{}).forEach(function(k){m[MD.assign[k]]=1}); return Object.keys(m).sort(); }
-function agSelect(k,cur,nm){ var o='<option value="">'+(cur?'(미지정으로 되돌리기)':'— 에이전시 선택 —')+'</option>'+agList().map(function(a){return '<option value="'+esc(a)+'"'+(a===cur?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'<option value="__new">＋ 새 에이전시 직접 입력…</option>'; return '<select data-k="'+esc(k)+'" data-n="'+esc(nm)+'" onchange="mAssign(this)">'+o+'</select>'; }
+function agSelect(k,cur,nm){ var o='<option value="">'+(cur?'(수동 지정 취소 → 자동 분류)':'— 에이전시 선택 —')+'</option>'+agList().map(function(a){return '<option value="'+esc(a)+'"'+(a===cur?' selected':'')+'>'+esc(a)+'</option>'}).join('')+'<option value="__new">＋ 새 에이전시 직접 입력…</option>'; return '<select data-k="'+esc(k)+'" data-n="'+esc(nm)+'" onchange="mAssign(this)">'+o+'</select>'; }
 function mAssign(el){
   var k=el.getAttribute('data-k'), nm=el.getAttribute('data-n'), v=el.value;
   if(v==='__new'){ v=(prompt('새 에이전시 이름을 입력하세요')||'').trim(); if(!v){ el.selectedIndex=0; return; } }
   call('kosAssign',[MD.month,k,nm,v],function(){
     if(v) MD.assign[k]=v; else delete MD.assign[k];
     MD.rows.forEach(function(r){ if(ckey(r)!==k) return; if(v){ r.ag=v; r.man=1; } else { r.ag='미지정'; delete r.man; } });
-    var open=$('mdl')&&!$('mdl').classList.contains('hide')&&/미지정 고객/.test($('mdl').textContent||'');
-    mRender(); if(open) mUnk();
+    var shown=$('mdl')&&!$('mdl').classList.contains('hide'), txt=shown?($('mdl').textContent||''):'', inU=/미지정 고객/.test(txt), inS=!!(shown&&MD.stAg&&/정산서 조정/.test(txt));
+    var after=function(){ if(inU) mUnk(); else if(inS){ var j=(MD.al||[]).findIndex(function(x){return x.ag===MD.stAg}); if(j>=0) mStmt(j); else mdlClose(); } };
+    if(v){ mRender(); after(); } else mLoad(after);
   });
 }
 function rateOf(ag){ var r=MD.rates[ag], v=(r&&r.v)||''; if(r&&r.r!==''&&r.r!=null) return {r:Number(r.r)||0,o:(r.o===''||r.o==null)?(Number(r.r)||0):Number(r.o),set:true,v:v}; var d=DEF_RATES[ag]; return d?{r:d[0],o:d[1],set:true,v:v}:{r:0,o:0,set:false,v:v}; }
@@ -662,6 +663,10 @@ function mStmt(i){
   var a=(MD.al||[])[i]; if(!a) return;
   var rt=rateOf(a.ag), rs=a.rows.slice().sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:(x.n<y.n?-1:1)});
   var tot=0,open=0,fee=0, body='';
+  MD.stAg=a.ag;
+  var cm={}; rs.forEach(function(r){ var k=ckey(r); (cm[k]=cm[k]||{n:r.n,b:r.b,net:0,k:k}).net+=r.net; });
+  var adj='<div style="margin-top:14px;padding:10px 12px;border:1px dashed #b8c4d8;border-radius:10px;background:#f7faff"><div style="font-weight:700;margin-bottom:4px">정산서 조정 <span class="muted" style="font-weight:400">· 이 정산서에 들어간 고객을 다른 에이전시로 옮길 수 있어요 (아래 표는 다운로드에 포함되지 않아요)</span></div><table style="width:100%">'
+    +Object.keys(cm).map(function(k){ var c=cm[k]; return '<tr><td><b>'+esc(c.n)+'</b></td><td style="text-align:right">'+won(c.net)+'</td><td style="width:230px">'+agSelect(k,a.ag==='미지정'?'':a.ag,c.n)+'</td></tr>'; }).join('')+'</table></div>';
   rs.forEach(function(r){
     var f=0; r.it.forEach(function(t){ f+=t.p*(t.c==='오픈'?rt.o:rt.r)/100; if(t.c==='오픈') open+=t.p; }); f=Math.round(f); tot+=r.net; fee+=f;
     var lines=r.it.length?r.it.map(function(t){return esc(t.t)+' <span style="color:#6b7a90">'+won(t.p)+(t.p!==t.a?' (정가 '+won(t.a)+')':'')+'</span>'}).join('<br>'):'<span style="color:#6b7a90">품목 없음</span>';
@@ -672,6 +677,7 @@ function mStmt(i){
    +'<div style="margin-top:14px;display:flex;justify-content:flex-end"><table style="border-collapse:collapse;min-width:360px" class="stt"><tr><td>고객 수</td><td style="text-align:right">'+new Set(rs.map(function(r){return (r.ch||'')+r.n})).size+'명</td></tr><tr><td>총 결제액</td><td style="text-align:right"><b>'+won(tot)+'</b></td></tr><tr><td>오픈이벤트 ('+rt.o+'%)</td><td style="text-align:right">'+won(open)+'</td></tr><tr><td>그 외 ('+rt.r+'%)</td><td style="text-align:right">'+won(tot-open)+'</td></tr><tr style="background:#dff6f4"><td><b>수수료 합계</b></td><td style="text-align:right;font-size:16px"><b>'+won(fee)+'</b></td></tr>'+taxRows(rt.v,fee)+'</table></div>'
    +'<div style="margin-top:10px;color:#6b7a90;font-size:11px">선불권 차감 결제는 0원으로 계산하며, 선불권은 충전 시점에 정산합니다.</div></div>'
    +'<style>.stt td,.stt th{border:1px solid #dbe3ef;padding:6px 8px;vertical-align:top;text-align:left}.stt th{font-size:12px}</style>'
+   +adj
    +'<div style="text-align:right;margin-top:12px"><button class="pri" onclick="stmtDl(\'png\',\''+esc(a.ag)+'\')">이미지(PNG) 저장</button> <button class="pri" onclick="stmtDl(\'pdf\',\''+esc(a.ag)+'\')">PDF 저장</button> <button class="sec" onclick="mdlClose()">닫기</button></div>';
   mdlOpen(h,true);
 }
