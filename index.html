@@ -486,7 +486,7 @@ function kosDetail(id){
 }
 
 /* ───── 월 전체 현황 ───── */
-var MD={rows:[],rates:{},month:'',at:'',months:[],pays:[],deps:[],cache:{}};
+var MD={rows:[],rates:{},month:'',at:'',months:[],pays:[],deps:[],arr:[],cache:{}};
 var DEF_RATES={'본사':[15,15],'CCG':[15,15],'화인':[30,10],'하이퍼':[30,10],'싱크버스':[30,10],'리치닥':[25,10],'펭귄':[22,22],'원신':[10,10],'워크인':[0,0]};
 var CNAME={CN:'중국',TW:'대만',HK:'홍콩',TH:'태국',JP:'일본',KR:'한국',US:'미국',SG:'싱가포르',MY:'말레이시아',VN:'베트남',ID:'인도네시아',PH:'필리핀',MN:'몽골',MO:'마카오',AU:'호주',CA:'캐나다',GB:'영국',FR:'프랑스',DE:'독일',RU:'러시아',KZ:'카자흐스탄',UZ:'우즈베키스탄',IN:'인도',AE:'UAE',NZ:'뉴질랜드',ES:'스페인',SE:'스웨덴',RO:'루마니아',HU:'헝가리',IS:'아이슬란드',TR:'튀르키예',GR:'그리스',KW:'쿠웨이트',IT:'이탈리아',BR:'브라질','??':'미상'};
 var PAL=['#0a9d98','#1f5fbf','#e8710a','#d93025','#7b61c9','#f2b01e','#3aa76d','#c2185b','#5c6bc0','#8d6e63','#26a69a','#9e9e9e'];
@@ -494,7 +494,7 @@ function cname(c){ return CNAME[c]||c; }
 function curMonth(){ var d=new Date(Date.now()+9*3600e3); return d.toISOString().slice(0,7); }
 function mInit(){
   if(!MD.month){ MD.month=curMonth(); $('mMonth').value=MD.month; }
-  call('kosRates',[],function(r){ MD.rates=r||{}; call('kosPays',[],function(p){ MD.pays=p||[]; call('kosDeposits',[],function(d){ MD.deps=d||[]; mLoad(); }); }); });
+  call('kosRates',[],function(r){ MD.rates=r||{}; call('kosPays',[],function(p){ MD.pays=p||[]; call('kosDeposits',[],function(d){ MD.deps=d||[]; call('kosArrears',[],function(a){ MD.arr=a||[]; mLoad(); }); }); }); });
 }
 function prepRows(rows,as){ return (rows||[]).map(function(r){ if(r.rg!=='국내'&&(!r.ag||r.ag==='미지정')){ var m=String(r.fn||'').match(/^(.+?)\s*\(에이전시\)$/); if(m) r.ag=m[1].trim(); } var a=as&&as[ckey(r)]; if(a){ r.ag=a; r.man=1; } return r; }); }
 function loadMonthRows(m,cb){
@@ -646,6 +646,7 @@ function billOf(fee,mode){
   if(mode==='3.3') return fee-Math.floor(fee*0.03/10)*10-Math.floor(fee*0.003/10)*10;
   return fee;
 }
+function arrOpen(ag){ var s=0; (MD.arr||[]).forEach(function(x){ if(x.ag===ag&&!x.paid) s+=x.amt; }); return s; }
 function depSum(m,ag){ var s=0; (MD.deps||[]).forEach(function(x){ if(x.ag===ag&&x.m===m) s+=x.amt; }); return s; }
 function isPaid(m,ag,bill){ var p=payOf(m,ag); if(p&&p.paid) return true; return bill>0&&depSum(m,ag)>=bill; }
 function payOf(m,ag){ var p=(MD.pays||[]).filter(function(x){return x.m===m&&x.ag===ag})[0]; return p||null; }
@@ -667,7 +668,7 @@ function mRender(){
   Object.keys(MD.rates||{}).sort().forEach(function(k){ if(k==='미지정'||k===CHK_AG) return; if(!al.some(function(x){return x.ag===k})) al.push({ag:k,rows:[],v:0,open:0,n:0,fee:0,empty:true}); });
   var fsum=0; al.forEach(function(a){fsum+=a.fee});
   h+='<div class="card"><h4 style="margin:0 0 8px">에이전시별 매출·수수료 <span class="muted" style="font-weight:400">(해외 고객 · 요율은 직접 고쳐 저장할 수 있어요)</span> <button class="sec mini" onclick="agSettings()" style="margin-left:8px">에이전시 요율·계좌 전체 설정</button> <button class="pri mini" onclick="agAddQuick()">＋ 에이전시 추가</button> <button class="sec mini" onclick="agMatrix()">월별 수수료 한눈에 보기</button></h4><div style="overflow:auto"><table style="width:100%"><tr><th>에이전시</th><th style="text-align:right">고객</th><th style="text-align:right">총액</th><th style="text-align:right">오픈</th><th style="text-align:right">그 외</th><th style="text-align:right">일반 요율%</th><th style="text-align:right">오픈 요율%</th><th style="text-align:right">수수료</th><th>부가세</th><th></th></tr>'
-    +al.map(function(a,i){ var rt=rateOf(a.ag); return '<tr><td><b>'+esc(a.ag)+'</b>'+(rt.set?'':' <span class="chip bad">요율 미설정</span>')+(a.fee>0?(periodsOf(a.ag,a.rows,MD.month).filter(function(p){return p.fee>0}).every(function(p){return isPaid(p.k,a.ag,billOf(p.fee,rt.v))})?' <span class="chip ok">입금완료</span>':' <span class="chip bad">미입금</span>'):'')+'</td><td style="text-align:right">'+a.n+'</td><td style="text-align:right">'+won(a.v)+'</td><td style="text-align:right">'+won(a.open)+'</td><td style="text-align:right">'+won(a.v-a.open)+'</td><td style="text-align:right"><input id="rt_r'+i+'" value="'+rt.r+'" style="width:54px;text-align:right"></td><td style="text-align:right"><input id="rt_o'+i+'" value="'+rt.o+'" style="width:54px;text-align:right"></td><td style="text-align:right"><b>'+won(a.fee)+'</b></td><td><select id="rt_v'+i+'"><option value=""'+(rt.v===''?' selected':'')+'>없음</option><option value="별도"'+(rt.v==='별도'?' selected':'')+'>부별</option><option value="포함"'+(rt.v==='포함'?' selected':'')+'>부포</option><option value="3.3"'+(rt.v==='3.3'?' selected':'')+'>3.3% 원천징수</option></select></td><td>'+(a.empty?'<span class="muted" style="font-size:11px">이번 달 내역 없음</span> ':'<button class="sec mini" onclick="mStmt('+i+')">정산서</button> ')+'<button class="pri mini" onclick="agPay('+i+')">입금·계좌</button>'+(a.ag==='미지정'?' <button class="sec mini" onclick="mUnk()">명단</button>':'')+'</td></tr>'; }).join('')
+    +al.map(function(a,i){ var rt=rateOf(a.ag); return '<tr><td><b>'+esc(a.ag)+'</b>'+(rt.set?'':' <span class="chip bad">요율 미설정</span>')+(a.fee>0?(periodsOf(a.ag,a.rows,MD.month).filter(function(p){return p.fee>0}).every(function(p){return isPaid(p.k,a.ag,billOf(p.fee,rt.v))})?' <span class="chip ok">입금완료</span>':' <span class="chip bad">미입금</span>'):'')+(arrOpen(a.ag)?' <span class="chip bad">기존 미입금 '+won(arrOpen(a.ag))+'</span>':'')+'</td><td style="text-align:right">'+a.n+'</td><td style="text-align:right">'+won(a.v)+'</td><td style="text-align:right">'+won(a.open)+'</td><td style="text-align:right">'+won(a.v-a.open)+'</td><td style="text-align:right"><input id="rt_r'+i+'" value="'+rt.r+'" style="width:54px;text-align:right"></td><td style="text-align:right"><input id="rt_o'+i+'" value="'+rt.o+'" style="width:54px;text-align:right"></td><td style="text-align:right"><b>'+won(a.fee)+'</b></td><td><select id="rt_v'+i+'"><option value=""'+(rt.v===''?' selected':'')+'>없음</option><option value="별도"'+(rt.v==='별도'?' selected':'')+'>부별</option><option value="포함"'+(rt.v==='포함'?' selected':'')+'>부포</option><option value="3.3"'+(rt.v==='3.3'?' selected':'')+'>3.3% 원천징수</option></select></td><td>'+(a.empty?'<span class="muted" style="font-size:11px">이번 달 내역 없음</span> ':'<button class="sec mini" onclick="mStmt('+i+')">정산서</button> ')+'<button class="pri mini" onclick="agPay('+i+')">입금·계좌</button>'+(a.ag==='미지정'?' <button class="sec mini" onclick="mUnk()">명단</button>':'')+'</td></tr>'; }).join('')
     +'<tr><td><b>합계</b></td><td></td><td style="text-align:right"><b>'+won(ovs)+'</b></td><td></td><td></td><td></td><td></td><td style="text-align:right"><b>'+won(fsum)+'</b></td><td></td><td><button class="pri mini" onclick="mSaveRates()">요율·세금계산서 저장</button></td></tr></table></div></div>';
   MD.al=al;
   /* 고객 */
@@ -703,8 +704,9 @@ function agMatrix(){
   var fin=function(){
     var ags={}, cols=months.slice().reverse();
     Object.keys(data).forEach(function(m){ Object.keys(data[m]).forEach(function(a){ ags[a]=1; }); });
+    Object.keys(MD.rates||{}).forEach(function(a){ if(arrOpen(a)) ags[a]=1; });
     var names=Object.keys(ags).sort(function(a,b){ var ta=0,tb=0; cols.forEach(function(m){ta+=(data[m][a]||{bill:0}).bill;tb+=(data[m][b]||{bill:0}).bill}); return tb-ta; });
-    var colTot={}, colUn={}, unAll=0, totAll=0;
+    var colTot={}, colUn={}, unAll=0, totAll=0, arTot=0;
     var body=names.map(function(a){
       var rt=rateOf(a), rowTot=0, rowUn=0;
       var cells=cols.map(function(m){
@@ -712,11 +714,12 @@ function agMatrix(){
         rowTot+=c.bill; colTot[m]=(colTot[m]||0)+c.bill; if(!c.paid){ rowUn+=c.bill; colUn[m]=(colUn[m]||0)+c.bill; }
         return '<td style="text-align:right;'+(c.paid?'':'background:#fff7f7')+'"><b>'+won(c.bill)+'</b><div class="muted" style="font-size:11px">수수료 '+won(c.fee)+'</div><span class="chip '+(c.paid?'ok':'bad')+'" style="font-size:10px">'+(c.paid?'입금완료':'미입금')+'</span></td>';
       }).join('');
+      var ar=arrOpen(a); rowTot+=ar; rowUn+=ar; arTot+=ar;
       totAll+=rowTot; unAll+=rowUn;
-      return '<tr><td><b>'+esc(a)+'</b><div class="muted" style="font-size:11px">'+(rt.r===rt.o?rt.r+'%':rt.r+'/'+rt.o+'%')+' · '+(rt.v==='별도'?'부별':rt.v==='포함'?'부포':rt.v==='3.3'?'3.3%':'-')+(cycOf(a)==='2주'?' · 2주':'')+'</div></td>'+cells+'<td style="text-align:right"><b>'+won(rowTot)+'</b></td><td style="text-align:right">'+(rowUn?'<span style="color:var(--bad);font-weight:700">'+won(rowUn)+'</span>':'<span class="chip ok">없음</span>')+'</td></tr>';
+      return '<tr><td><b>'+esc(a)+'</b><div class="muted" style="font-size:11px">'+(rt.r===rt.o?rt.r+'%':rt.r+'/'+rt.o+'%')+' · '+(rt.v==='별도'?'부별':rt.v==='포함'?'부포':rt.v==='3.3'?'3.3%':'-')+(cycOf(a)==='2주'?' · 2주':'')+'</div></td>'+cells+'<td style="text-align:right">'+(ar?'<span style="color:var(--bad);font-weight:700">'+won(ar)+'</span>':'<span class="muted">-</span>')+'</td><td style="text-align:right"><b>'+won(rowTot)+'</b></td><td style="text-align:right">'+(rowUn?'<span style="color:var(--bad);font-weight:700">'+won(rowUn)+'</span>':'<span class="chip ok">없음</span>')+'</td></tr>';
     }).join('');
-    var foot='<tr style="background:#dff6f4"><td><b>월 합계</b></td>'+cols.map(function(m){ return '<td style="text-align:right"><b>'+won(colTot[m]||0)+'</b>'+(colUn[m]?'<div style="font-size:11px;color:var(--bad)">미입금 '+won(colUn[m])+'</div>':'')+'</td>'; }).join('')+'<td style="text-align:right"><b>'+won(totAll)+'</b></td><td style="text-align:right"><b style="color:var(--bad)">'+won(unAll)+'</b></td></tr>';
-    mdlOpen('<h3 style="margin:0 0 6px;color:var(--blue)">에이전시 월별 수수료 한눈에</h3><div class="muted" style="margin-bottom:8px">큰 글씨 = 실제 입금할 금액(부가세·3.3% 반영) · 작은 글씨 = 수수료 · 저장된 달만 표시 · 붉은 칸은 미입금</div><div style="overflow:auto"><table style="width:100%;min-width:640px"><tr><th>에이전시</th>'+cols.map(function(m){return '<th style="text-align:right">'+esc(m)+'</th>'}).join('')+'<th style="text-align:right">합계</th><th style="text-align:right">미입금</th></tr>'+(body||'<tr><td colspan="'+(cols.length+3)+'" class="muted" style="padding:14px">수수료가 있는 에이전시가 없어요.</td></tr>')+foot+'</table></div><div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose()">닫기</button></div>',true);
+    var foot='<tr style="background:#dff6f4"><td><b>월 합계</b></td>'+cols.map(function(m){ return '<td style="text-align:right"><b>'+won(colTot[m]||0)+'</b>'+(colUn[m]?'<div style="font-size:11px;color:var(--bad)">미입금 '+won(colUn[m])+'</div>':'')+'</td>'; }).join('')+'<td style="text-align:right"><b style="color:var(--bad)">'+won(arTot)+'</b></td><td style="text-align:right"><b>'+won(totAll)+'</b></td><td style="text-align:right"><b style="color:var(--bad)">'+won(unAll)+'</b></td></tr>';
+    mdlOpen('<h3 style="margin:0 0 6px;color:var(--blue)">에이전시 월별 수수료 한눈에</h3><div class="muted" style="margin-bottom:8px">큰 글씨 = 실제 입금할 금액(부가세·3.3% 반영) · 작은 글씨 = 수수료 · 저장된 달만 표시 · 붉은 칸은 미입금</div><div style="overflow:auto"><table style="width:100%;min-width:640px"><tr><th>에이전시</th>'+cols.map(function(m){return '<th style="text-align:right">'+esc(m)+'</th>'}).join('')+'<th style="text-align:right">기존 미입금</th><th style="text-align:right">합계</th><th style="text-align:right">미입금</th></tr>'+(body||'<tr><td colspan="'+(cols.length+4)+'" class="muted" style="padding:14px">수수료가 있는 에이전시가 없어요.</td></tr>')+foot+'</table></div><div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose()">닫기</button></div>',true);
   };
   if(!left) return fin();
   months.forEach(function(m){ loadMonthRows(m,function(rows){
@@ -746,6 +749,28 @@ function agPay(i){
   if(!left) return fin();
   months.forEach(function(m){ loadMonthRows(m,function(rows){ var g=agGroups(rows,m).filter(function(x){return x.ag===a.ag})[0]; MD.payV=MD.payV||{}; periodsOf(a.ag,g?g.rows:[],m).forEach(function(p){ res[p.k]=p.fee; MD.payV[a.ag+'|'+p.k]=p.v; }); if(--left===0) fin(); }); });
 }
+/* 기존(시스템 도입 전) 미입금 금액 직접 입력 */
+function arrList(ag){
+  var list=(MD.arr||[]).filter(function(x){return x.ag===ag});
+  var tot=list.reduce(function(s,x){return s+(x.paid?0:x.amt)},0);
+  return '<div style="margin-top:16px;padding:10px 12px;border:1px solid #f1c6c6;border-radius:10px;background:#fffafa"><div style="font-weight:700;margin-bottom:2px">기존 미입금 금액 <span class="muted" style="font-weight:400">· 이전부터 못 받은 금액을 직접 적어 두세요 (남은 금액 '+won(tot)+')</span></div>'
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0"><input id="al" placeholder="내용 (예: 10월분)" style="width:150px"><input id="aa2" placeholder="받을 금액" inputmode="numeric" style="width:130px;text-align:right"><input id="an" placeholder="메모" style="width:200px"><button class="pri mini" onclick="arrAdd()">추가</button></div>'
+   +(list.length?'<table style="width:100%"><tr><th>내용</th><th style="text-align:right">받을 금액</th><th>메모</th><th>입금 확인</th><th>입금일</th><th></th></tr>'+list.map(function(x){return '<tr style="'+(x.paid?'':'background:#fff7f7')+'"><td><b>'+esc(x.label||'-')+'</b></td><td style="text-align:right"><b>'+won(x.amt)+'</b></td><td>'+esc(x.memo)+'</td><td style="text-align:center"><input type="checkbox" '+(x.paid?'checked ':'')+'onchange="arrPay(\''+x.id+'\',this.checked)" style="width:20px;height:20px"></td><td>'+esc(x.date)+'</td><td><button class="sec mini" onclick="arrDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted">입력한 기존 미입금이 없어요.</div>')
+   +'</div>';
+}
+function arrAdd(){
+  var ag=MD.payAg, l=$('al').value.trim(), a=Number(String($('aa2').value).replace(/[^0-9.]/g,'')), m=$('an').value.trim();
+  if(!a){ alert('받을 금액을 입력해 주세요.'); return; }
+  call('kosArrearAdd',[ag,l,a,m],function(id){ MD.arr.push({id:id,ag:ag,label:l,amt:a,paid:false,date:'',memo:m}); agPayRender(MD.payRes); });
+}
+function arrPay(id,ck){
+  var d=ck?new Date(Date.now()+9*3600e3).toISOString().slice(0,10):'';
+  call('kosArrearPay',[id,ck,d],function(){ var x=MD.arr.filter(function(y){return y.id===id})[0]; if(x){ x.paid=ck; x.date=d; } agPayRender(MD.payRes); });
+}
+function arrDel(id){
+  if(!confirm('이 기존 미입금 항목을 삭제할까요?')) return;
+  call('kosArrearDel',[id],function(){ MD.arr=MD.arr.filter(function(x){return x.id!==id}); agPayRender(MD.payRes); });
+}
 function depList(ag,months){
   var today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10), mo=months.slice().sort().reverse();
   var list=(MD.deps||[]).filter(function(x){return x.ag===ag}).sort(function(a,b){return a.date<b.date?1:-1});
@@ -773,8 +798,9 @@ function agPayRender(res){
   }).join('');
   var h='<h3 style="margin:0 0 8px;color:var(--blue)">'+esc(ag)+' · 입금 체크 / 계좌</h3>'
    +'<div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7faff;margin-bottom:12px"><div style="font-weight:700;margin-bottom:6px">입금 계좌</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="ab" value="'+esc(acc.bank||'')+'" placeholder="은행" style="width:110px"><input id="aa" value="'+esc(acc.acct||'')+'" placeholder="계좌번호" style="width:190px"><input id="ah" value="'+esc(acc.holder||'')+'" placeholder="예금주" style="width:110px"><button class="sec mini" onclick="acctSave()">계좌 저장</button><button class="pri mini" onclick="acctCopy()">계좌 복사</button><span id="acMsg" class="muted"></span></div></div>'
-   +'<div style="margin-bottom:8px">'+(nUn?'<span class="chip bad">미입금 '+nUn+'개월 · 합계 '+won(unpaid)+'</span>':'<span class="chip ok">밀린 입금 없음</span>')+' <span class="muted">· 요율 '+rt.r+'%/'+rt.o+'% · '+(rt.v?(rt.v==='별도'?'부별':rt.v==='포함'?'부포':esc(rt.v)):'부가세 없음')+' · 저장된 달만 표시돼요</span></div>'
+   +'<div style="margin-bottom:8px">'+((nUn||arrOpen(ag))?'<span class="chip bad">미입금 '+nUn+'개월 · 합계 '+won(unpaid)+'</span>'+(arrOpen(ag)?' <span class="chip bad">기존 미입금 '+won(arrOpen(ag))+'</span> <span class="chip bad">총 받을 금액 '+won(unpaid+arrOpen(ag))+'</span>':''):'<span class="chip ok">밀린 입금 없음</span>')+' <span class="muted">· 요율 '+rt.r+'%/'+rt.o+'% · '+(rt.v?(rt.v==='별도'?'부별':rt.v==='포함'?'부포':esc(rt.v)):'부가세 없음')+' · 저장된 달만 표시돼요</span></div>'
    +'<div style="overflow:auto"><table style="width:100%"><tr><th>월</th><th style="text-align:right">총매출</th><th style="text-align:right">요율</th><th style="text-align:right">수수료</th><th style="text-align:right">부가세</th><th style="text-align:right">입금할 합계</th><th style="text-align:right">입금 내역 합계</th><th>직접 확인</th><th>입금일</th><th>메모</th><th>상태</th></tr>'+(rows||'<tr><td colspan="10" class="muted" style="padding:14px">수수료가 있는 달이 없어요.</td></tr>')+'</table></div>'
+   +arrList(ag)
    +depList(ag,months)
    +'<div style="text-align:right;margin-top:12px"><button class="sec" onclick="mdlClose();mRender()">닫기</button></div>';
   mdlOpen(h,true);
