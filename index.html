@@ -452,6 +452,17 @@ function won(n){ return (Number(n)||0).toLocaleString()+'원'; }
 /* ───── 팝업(공용) ───── */
 function mdlOpen(html,wide){ $('mdlBody').innerHTML=html; $('mdlBox').style.maxWidth=wide?'980px':'520px'; $('mdl').classList.remove('hide'); }
 function mdlClose(){ $('mdl').classList.add('hide'); }
+/* 모든 팝업: 오른쪽 위 X 버튼 + 바깥(어두운 배경)을 누르면 닫힘 */
+(function(){
+  var xs='position:sticky;top:0;float:right;z-index:5;width:34px;height:34px;border:0;border-radius:50%;background:#eef1f5;color:#333;font-size:22px;line-height:32px;cursor:pointer;padding:0;margin:-6px -6px 0 8px';
+  var xm=document.createElement('button'); xm.type='button'; xm.setAttribute('aria-label','닫기'); xm.textContent='×'; xm.style.cssText=xs; xm.onclick=function(){ mdlClose(); if(window.MD&&MD.rows&&MD.rows.length&&$('mBody')) { try{ mRender(); }catch(e){} } };
+  $('mdlBox').insertBefore(xm,$('mdlBox').firstChild);
+  $('mdl').addEventListener('mousedown',function(e){ if(e.target===$('mdl')) { mdlClose(); } });
+  var eb=$('editBox'), card=eb.firstElementChild, xe=document.createElement('button'); xe.type='button'; xe.setAttribute('aria-label','닫기'); xe.textContent='×'; xe.style.cssText=xs; xe.onclick=function(){ closeEdit(); };
+  card.insertBefore(xe,card.firstChild);
+  eb.addEventListener('mousedown',function(e){ if(e.target===eb) closeEdit(); });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ if(!$('mdl').classList.contains('hide')) mdlClose(); else if(!eb.classList.contains('hide')) closeEdit(); } });
+})();
 
 /* ───── 예약 목록: KOS 내원·결제 ───── */
 function kosCell(r){
