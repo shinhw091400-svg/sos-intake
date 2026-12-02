@@ -37,7 +37,7 @@
   tr.team td:first-child{border-left:3px solid var(--blue)}
   .chip{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;background:var(--blue2);color:#0b6663}
   .chip.ok{background:#e6f4ea;color:#0b6b38}.chip.warn{background:#fff4e5;color:#8a4b00}.chip.bad{background:#fce8e6;color:#a50e0e}
-  .a-b{background:#dbeafe;color:#1e40af}.a-r{background:#f3e8ff;color:#6b21a8}
+  .a-b{background:#dbeafe;color:#1e40af}.a-r{background:#f3e8ff;color:#6b21a8}.a-c{background:#d1fae5;color:#065f46}
   tr.acc-b td:first-child{box-shadow:inset 4px 0 0 #3b82f6}tr.acc-r td:first-child{box-shadow:inset 4px 0 0 #a855f7}
   tr.cx{opacity:.5}tr.cx b.nm{text-decoration:line-through}
   .mini{padding:2px 8px;font-size:12px;margin-top:4px}
@@ -100,6 +100,7 @@
   </div>
   <div class="card">
     <b>예약툴 내용 붙여넣기</b> <span class="muted">· 여러 명이어도 한 번에 붙여넣으면 됩니다</span>
+    <div style="margin:8px 0;padding:8px 12px;border-radius:10px;background:#d1fae5;color:#065f46;font-weight:700">여기서 예약하면 SOS에는 <b>CCG(CCG01)</b> 계정으로 예약됩니다.</div>
     <textarea id="src" placeholder="고객이 보낸 예약 정보를 그대로 붙여넣으세요 (한국어·영어·중국어·일본어 등 어떤 언어 양식이든 가능)"></textarea>
     <div class="row" style="margin-top:8px"><button class="pri" onclick="doParse()">예약 보내기</button><button class="sec" onclick="clearAll()">비우기</button></div>
     <div id="warns"></div>
@@ -127,7 +128,7 @@
 <section id="p2" class="hide">
   <div class="card">
     <div class="row">
-      <div><label>계정</label><select id="qacc" onchange="load()"><option value="">전체 계정</option><option value="본사01">본사01</option><option value="루하01">루하01</option></select></div>
+      <div><label>계정</label><select id="qacc" onchange="load()"><option value="">전체 계정</option><option value="CCG01">CCG01</option><option value="본사01">본사01 (이전)</option><option value="루하01">루하01 (이전)</option></select></div>
       <div><label>보기</label><select id="qmode" onchange="load()"><option value="all">전체 예약</option><option value="upcoming">오늘 이후</option><option value="past">지난 예약</option></select></div>
       <div><label>정렬</label><select id="qsort" onchange="load()"><option value="upcoming">다가오는 내원일 순</option><option value="oldest">내원일 오래된 순</option><option value="created">접수 최신순</option></select></div>
       <div style="flex:1;min-width:200px"><label>검색 (이름·연락처·유입경로·시술)</label><input id="q" style="width:100%" placeholder="입력 후 Enter — 비우면 전체" onkeydown="if(event.key==='Enter')load()"></div>
@@ -738,7 +739,7 @@ function doParse(){
   var t=$('src').value; if(!t.trim()){alert('붙여넣은 내용이 없어요.');return;}
   call('parseText',[t],function(r){
     PARSED=r.records; $('saveMsg').innerHTML='';
-    var accs={}; PARSED.forEach(function(x){accs[x.sosAccount]=1}); if(Object.keys(accs).length>1) r.warnings.push('국적에 따라 SOS 계정이 다른 사람이 섞여 있어요(본사01/루하01). 한 팀은 대표 기준 계정으로 등록되니 확인해 주세요.');
+    var accs={}; PARSED.forEach(function(x){accs[x.sosAccount]=1}); if(Object.keys(accs).length>1) r.warnings.push('SOS 계정이 다른 사람이 섞여 있어요. 한 팀은 대표 기준 계정으로 등록되니 확인해 주세요.');
     $('warns').innerHTML=r.warnings.map(function(w){return '<div class="warn">⚠ '+esc(w)+'</div>'}).join('');
     if(!PARSED.length){ $('review').classList.add('hide'); msg('warns','err','예약 정보를 찾지 못했어요. 양식을 확인해 주세요.'); return; }
     if(ATTACH) PARSED.forEach(function(x){ x.wishDate=x.wishDate||ATTACH['희망일']; x.wishTime=x.wishTime||ATTACH['희망시간']; x.nationality=x.nationality||ATTACH['국적']; });
@@ -852,22 +853,22 @@ function dayLabel(d){
 }
 var ROWS={};
 function setAcc(a){ $('qacc').value=a; load(); }
-function acls(r){ return (r['SOS계정']||'')==='루하01'?'r':'b'; }
+function acls(r){ var a=r['SOS계정']||''; return a==='루하01'?'r':a==='CCG01'?'c':'b'; }
 function load(){
   var q=$('q').value.trim(), mode=$('qmode').value, acc=$('qacc').value, sort=$('qsort').value;
   $('tbl').innerHTML='<tr><td>불러오는 중…</td></tr>';
   call('listReservations',[{mode:mode,q:q,sort:sort}],function(allRows){
-    var rows=acc?allRows.filter(function(r){return (acc==='루하01')===(acls(r)==='r')}):allRows;
+    var rows=acc?allRows.filter(function(r){return acls(r)===(acc==='루하01'?'r':acc==='CCG01'?'c':'b')}):allRows;
     ROWS={}; rows.forEach(function(r){ROWS[r['접수번호']]=r;});
-    var today=OPT.today, nToday=0, nMiss=0, nB=0, nR=0;
+    var today=OPT.today, nToday=0, nMiss=0, nB=0, nR=0, nC=0;
     rows.forEach(function(r){
       if(r['도착상태']==='취소') return;
       if(r['희망일']===today) nToday++;
       if(r['희망일']&&r['희망일']<today&&!r['도착상태']) nMiss++;
     });
-    allRows.forEach(function(r){ if(r['도착상태']==='취소') return; if(acls(r)==='r') nR++; else nB++; });
+    allRows.forEach(function(r){ if(r['도착상태']==='취소') return; var k=acls(r); if(k==='r') nR++; else if(k==='c') nC++; else nB++; });
     $('listInfo').innerHTML='총 <b>'+rows.length+'</b>건'+(q?' · 검색 "'+esc(q)+'"':'')
-      +' · <button class="cb a-all'+(acc===''?' on':'')+'" onclick="setAcc(\'\')">전체 '+(nB+nR)+'명</button> <button class="cb a-b'+(acc==='본사01'?' on':'')+'" onclick="setAcc(\''+(acc==='본사01'?'':'본사01')+'\')">본사01 '+nB+'명</button> <button class="cb a-r'+(acc==='루하01'?' on':'')+'" onclick="setAcc(\''+(acc==='루하01'?'':'루하01')+'\')">루하01 '+nR+'명</button>'
+      +' · <button class="cb a-all'+(acc===''?' on':'')+'" onclick="setAcc(\'\')">전체 '+(nB+nR+nC)+'명</button> <button class="cb a-c'+(acc==='CCG01'?' on':'')+'" onclick="setAcc(''+(acc==='CCG01'?'':'CCG01')+'')">CCG01 '+nC+'명</button> <button class="cb a-b'+(acc==='본사01'?' on':'')+'" onclick="setAcc(\''+(acc==='본사01'?'':'본사01')+'\')">본사01 '+nB+'명</button> <button class="cb a-r'+(acc==='루하01'?' on':'')+'" onclick="setAcc(\''+(acc==='루하01'?'':'루하01')+'\')">루하01 '+nR+'명</button>'
       +' · 오늘 <b>'+nToday+'</b>명'+(nMiss?' · <span style="color:var(--bad)">지난 예약 중 도착 미확인 <b>'+nMiss+'</b>명</span>':'');
     if(!rows.length){ $('tbl').innerHTML='<tr><td class="muted" style="padding:20px">해당 예약이 없어요.</td></tr>'; return; }
     var byDay=sort!=='created';
