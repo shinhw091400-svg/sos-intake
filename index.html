@@ -155,7 +155,6 @@
   <div class="card">
     <div class="row">
       <div><label>기간</label><select id="sPer" onchange="sRender()"><option value="up">오늘 이후</option><option value="past">지난 예약</option><option value="all">전체</option></select></div>
-      <div><label>SOS 계정</label><select id="sAcc" onchange="sRender()"><option value="">전체</option><option value="본사01">본사01</option><option value="루하01">루하01</option></select></div>
       <div><label>에이전시</label><select id="sAg" onchange="sRender()"><option value="">전체</option></select></div>
       <div><label>예약이 등록</label><select id="sReg" onchange="sRender()"><option value="">전체</option><option value="no">예약이에 없는 것만</option><option value="yes">등록된 것만</option></select></div>
       <div><label>상태</label><select id="sSt" onchange="sRender()"><option value="act">취소 제외</option><option value="">취소 포함</option></select></div>
@@ -514,31 +513,32 @@ function sInit(){
   $('sInfo').textContent='불러오는 중…';
   call('kosSchedGet',[],function(d){ SD.rows=d.rows||[]; SD.at=d.at||''; call('listReservations',[{mode:'all',q:'',sort:'upcoming'}],function(r){ SD.res=r||[]; sRender(); }); });
 }
+/* 우리 예약(본사·루하·CCG·미지정 해외)만 예약이 등록 대상. 다른 에이전시·국내는 등록 여부를 표시하지 않음 */
+function sOurs(r){ if(r.rg==='국내') return false; var a=r.ag||'미지정'; return a==='본사'||a==='루하'||a==='CCG'||a==='CCG01'||a==='미지정'; }
 function sAcct(r){ return (r.co==='CN'||r.co==='HK'||/루하/.test((r.fn||'')+(r.mm||'')))?'루하01':'본사01'; }
 function sRender(){
   var rows=SD.rows||[]; if(!rows.length){ $('sInfo').innerHTML='<span style="color:var(--bad)">KOS 예약 데이터가 아직 없어요. [KOS에서 가져오기]로 북마크를 받아 KOS 화면에서 눌러 주세요.</span>'; $('sTbl').innerHTML=''; return; }
   var idx={}; (SD.res||[]).forEach(function(x){ var k=sToks(x['환자명'])+'|'+String(x['희망일']||'').slice(0,10); (idx[k]=idx[k]||[]).push(x); });
   rows.forEach(function(r){ var c=idx[sToks(r.n)+'|'+r.d]||[]; if(r.b&&c.length){ c=c.filter(function(x){return !x['생년월일']||String(x['생년월일']).slice(0,10)===r.b}); } r._reg=c.length?c[0]:null; r._acc=sAcct(r); });
   var today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
-  var per=$('sPer').value, acc=$('sAcc').value, ag=$('sAg').value, reg=$('sReg').value, sst=$('sSt').value, q=($('sQ').value||'').trim().toLowerCase();
+  var per=$('sPer').value, ag=$('sAg').value, reg=$('sReg').value, sst=$('sSt').value, q=($('sQ').value||'').trim().toLowerCase();
   var agSet={}; rows.forEach(function(r){ agSet[r.rg==='국내'?'국내(직접)':(r.ag||'미지정')]=1; });
   $('sAg').innerHTML='<option value="">전체</option>'+Object.keys(agSet).sort().map(function(a){return '<option value="'+esc(a)+'"'+(a===ag?' selected':'')+'>'+esc(a)+'</option>'}).join('');
   var list=rows.filter(function(r){
     if(per==='up'&&r.d<today) return false; if(per==='past'&&r.d>=today) return false;
     if(sst==='act'&&r.st==='취소') return false;
-    if(acc&&r._acc!==acc) return false;
     if(ag&&(r.rg==='국내'?'국내(직접)':(r.ag||'미지정'))!==ag) return false;
-    if(reg==='no'&&r._reg) return false; if(reg==='yes'&&!r._reg) return false;
+    if(reg==='no'&&(r._reg||!sOurs(r))) return false; if(reg==='yes'&&!r._reg) return false;
     if(q&&[r.n,r.ch,r.mm,r.fn,r.ag].join(' ').toLowerCase().indexOf(q)<0) return false;
     return true;
   });
   list.sort(function(a,b){ return per==='past'?(a.d+a.t<b.d+b.t?1:-1):(a.d+a.t<b.d+b.t?-1:1); });
-  var nR=list.filter(function(r){return r._acc==='루하01'}).length, nNo=list.filter(function(r){return !r._reg&&r.st!=='취소'}).length;
-  $('sInfo').innerHTML='KOS 예약 <b>'+list.length+'건</b> (루하01 '+nR+' · 본사01 '+(list.length-nR)+') · 예약이에 없는 예약 <b style="color:var(--bad)">'+nNo+'건</b> · 가져온 시각 '+esc(SD.at);
-  var wd=['일','월','화','수','목','금','토'], h='<tr><th>시간</th><th>환자</th><th>국가</th><th>SOS 계정</th><th>에이전시</th><th>KOS 유입경로</th><th>예약 메모</th><th>KOS 상태</th><th>예약이 등록</th></tr>', last='';
+  var nNo=list.filter(function(r){return !r._reg&&r.st!=='취소'&&sOurs(r)}).length;
+  $('sInfo').innerHTML='KOS 예약 <b>'+list.length+'건</b> · 예약이에 없는 예약 <b style="color:var(--bad)">'+nNo+'건</b> · 가져온 시각 '+esc(SD.at);
+  var wd=['일','월','화','수','목','금','토'], h='<tr><th>시간</th><th>환자</th><th>국가</th><th>에이전시</th><th>KOS 유입경로</th><th>예약 메모</th><th>KOS 상태</th><th>예약이 등록</th></tr>', last='';
   list.forEach(function(r){
-    if(r.d!==last){ last=r.d; var dt=new Date(r.d+'T00:00:00Z'), cnt=list.filter(function(x){return x.d===r.d}).length; h+='<tr><td colspan="9" style="background:#fff4e5;font-weight:700;color:#9a5b00">'+r.d.slice(5).replace('-','/')+'('+wd[dt.getUTCDay()]+')'+(r.d===today?' · 오늘':'')+' <span class="muted" style="font-weight:400">· '+cnt+'건</span></td></tr>'; }
-    h+='<tr'+(!r._reg&&r.st!=='취소'?' style="background:#fff7f7"':'')+'><td><b>'+esc(r.t)+'</b></td><td><b>'+esc(r.n)+'</b>'+(r.nw?' <span class="chip">신규</span>':'')+'<div class="muted" style="font-size:12px">'+esc(r.b)+(r.ch?' · 차트 '+esc(r.ch):'')+'</div></td><td>'+esc(cname(r.co))+'</td><td>'+(r._acc==='루하01'?'<span class="chip" style="background:#fde8f1;color:#b0235f">루하01</span>':'<span class="chip">본사01</span>')+'</td><td>'+esc(r.rg==='국내'?'국내(직접)':(r.ag||'미지정'))+'</td><td>'+esc(r.fn||'')+'</td><td style="font-size:12px;max-width:300px">'+esc(r.mm||'')+'</td><td>'+esc(r.st)+'</td><td>'+(r._reg?'<span class="chip ok">등록됨</span><div class="muted" style="font-size:11px">'+esc(r._reg['SOS상태']||'')+'</div>':(r.st==='취소'?'<span class="muted">-</span>':'<span class="chip bad">예약이에 없음</span>'))+'</td></tr>';
+    if(r.d!==last){ last=r.d; var dt=new Date(r.d+'T00:00:00Z'), cnt=list.filter(function(x){return x.d===r.d}).length; h+='<tr><td colspan="8" style="background:#fff4e5;font-weight:700;color:#9a5b00">'+r.d.slice(5).replace('-','/')+'('+wd[dt.getUTCDay()]+')'+(r.d===today?' · 오늘':'')+' <span class="muted" style="font-weight:400">· '+cnt+'건</span></td></tr>'; }
+    h+='<tr'+(!r._reg&&r.st!=='취소'&&sOurs(r)?' style="background:#fff7f7"':'')+'><td><b>'+esc(r.t)+'</b></td><td><b>'+esc(r.n)+'</b>'+(r.nw?' <span class="chip">신규</span>':'')+'<div class="muted" style="font-size:12px">'+esc(r.b)+(r.ch?' · 차트 '+esc(r.ch):'')+'</div></td><td>'+esc(cname(r.co))+'</td><td>'+esc(r.rg==='국내'?'국내(직접)':(r.ag||'미지정'))+'</td><td>'+esc(r.fn||'')+'</td><td style="font-size:12px;max-width:300px">'+esc(r.mm||'')+'</td><td>'+esc(r.st)+'</td><td>'+(r._reg?'<span class="chip ok">등록됨</span><div class="muted" style="font-size:11px">'+esc(r._reg['SOS상태']||'')+'</div>':((r.st==='취소'||!sOurs(r))?'<span class="muted">-</span>':'<span class="chip bad">예약이에 없음</span>'))+'</td></tr>';
   });
   $('sTbl').innerHTML=h;
 }
