@@ -29,6 +29,7 @@ h1 { font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 
 header p { margin: 0; color: var(--ink-soft); font-size: 15px; }
 
 .rooms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px 28px; }
+@media (min-width: 900px) { .rooms { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 56px 20px; } }
 @media (max-width: 680px) { .rooms { grid-template-columns: minmax(0, 1fr); } }
 .rooms .wide { grid-column: 1 / -1; }
 
@@ -200,7 +201,7 @@ footer { text-align: center; margin-top: 36px; color: var(--ink-soft); font-size
     <p>직원을 눌러서 지금 하는 일을 확인해 보세요</p>
   </header>
   <main class="rooms" id="rooms"></main>
-  <footer>직원 5명 · 3개 팀</footer>
+  <footer>직원 6명 · 4개 팀</footer>
 </div>
 
 <script>
@@ -208,6 +209,7 @@ footer { text-align: center; margin-top: 36px; color: var(--ink-soft); font-size
 var STAFF = [
   { name: "미나",  team: "콘텐츠팀",   task: "릴스 편집", hair: "#6b4a3a", style: "bun",   shirt: "#ff9fb8", pants: "#8fa6e8", skin: "#ffe0cc" },
   { name: "경지",  team: "경영지원팀", task: "직원들 급여 정산하고 급여명세서 발송", hair: "#2f2a3a", style: "bob",   shirt: "#7fd6b1", pants: "#6f7fb8", skin: "#ffdcc2" },
+  { name: "김비서", team: "비서실",     task: "일정 관리하고 할 일 챙겨 주기", hair: "#7a4a2a", style: "bow",   shirt: "#ff9a76", pants: "#7a6fb0", skin: "#ffe0cc" },
   { name: "분석",  team: "마케팅팀",   task: "메타 광고 주간 분석, 월간 보고서 작성", hair: "#3a3f6b", style: "short", shirt: "#8cc4ff", pants: "#59627f", skin: "#ffe3d0" },
   { name: "기획",  team: "마케팅팀",   task: "이벤트 기획하고 광고 소재 기획", hair: "#b0623c", style: "pig",   shirt: "#ffc46b", pants: "#8a7fc0", skin: "#ffdfc9" },
   { name: "레디",  team: "마케팅팀",   task: "대만·중화권에서 터지는 스레드 분석하고 글 작성", hair: "#8a6bd1", style: "side",  shirt: "#c9a8ff", pants: "#5d6aa8", skin: "#ffe1cd" }
@@ -216,6 +218,7 @@ var STAFF = [
 var TEAMS = [
   { name: "콘텐츠팀",   wall: "#ffd6e3", edge: "#f5b9cd", floor: "#ffeaf1", sign: "#ff9fb8", ink: "#7a2c47", signEdge: "#e57f9d", wood: "#f7c9a5", woodTop: "#fddcc3", props: ["window", "shelf", "plant"], wide: false },
   { name: "경영지원팀", wall: "#c9efdc", edge: "#a9dcc3", floor: "#e5f7ee", sign: "#7fd6b1", ink: "#1f5a45", signEdge: "#5fbb94", wood: "#f3d7a8", woodTop: "#fbe8c8", props: ["clock", "shelf", "plant"], wide: false },
+  { name: "비서실",     wall: "#fff0c2", edge: "#f3dc92", floor: "#fff8e0", sign: "#ffd36b", ink: "#6b4d0a", signEdge: "#f0b93f", wood: "#f3cfa8", woodTop: "#fde4c8", props: ["poster", "shelf", "clock"], wide: false },
   { name: "마케팅팀",   wall: "#cfe4fb", edge: "#aecdf1", floor: "#e8f2fd", sign: "#8cc4ff", ink: "#1f4a7a", signEdge: "#68a9ee", wood: "#f4cfa8", woodTop: "#fde2c5", props: ["window", "poster", "shelf", "clock", "plant"], wide: true, meeting: true }
 ];
 
@@ -249,6 +252,10 @@ function charSVG(p) {
   } else if (p.style === "bob") {
     hairBack = '<rect x="12" y="20" width="66" height="50" rx="26" fill="' + p.hair + '"/>';
     hairFront = '<path d="M15 38 A30 30 0 0 1 75 38 Q60 22 45 28 Q30 22 15 38Z" fill="' + p.hair + '"/>';
+  } else if (p.style === "bow") {
+    hairBack = '<rect x="12" y="20" width="66" height="46" rx="23" fill="' + p.hair + '"/>';
+    hairFront = '<path d="M15 38 A30 30 0 0 1 75 38 Q60 22 45 28 Q30 22 15 38Z" fill="' + p.hair + '"/>' +
+      '<path d="M66 16 L80 8 L80 26Z M66 16 L52 8 L52 26Z" fill="#ff7fa6" transform="translate(-2 4)"/><circle cx="64" cy="20" r="4.5" fill="#ff5f8f"/>';
   } else if (p.style === "pig") {
     hairBack = '<circle cx="10" cy="40" r="11" fill="' + p.hair + '"/><circle cx="80" cy="40" r="11" fill="' + p.hair + '"/>';
     hairFront = '<path d="M15 36 A30 30 0 0 1 75 36 Q60 24 45 28 Q30 24 15 36Z" fill="' + p.hair + '"/>';
