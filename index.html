@@ -553,7 +553,7 @@ function mAssign(el){
     if(v) MD.assign[k]=v; else delete MD.assign[k];
     MD.rows.forEach(function(r){ if(ckey(r)!==k) return; if(v){ r.ag=v; r.man=1; } else { r.ag='미지정'; delete r.man; } });
     var shown=$('mdl')&&!$('mdl').classList.contains('hide'), txt=shown?($('mdl').textContent||''):'', inU=/미지정 고객/.test(txt), inS=!!(shown&&MD.stAg&&/정산서 조정/.test(txt));
-    var after=function(){ if(inU) mUnk(); else if(inS){ var j=(MD.al||[]).findIndex(function(x){return x.ag===MD.stAg}); if(j>=0) mStmt(j); else mdlClose(); } };
+    var after=function(){ if(inU) mUnk(); else if(inS){ var j=(MD.al||[]).findIndex(function(x){return x.ag===MD.stAg}); if(j>=0){ mStmt(j); var dd=$('mdl').querySelector('details'); if(dd) dd.open=true; } else mdlClose(); } };
     if(v){ mRender(); after(); } else mLoad(after);
   });
 }
@@ -798,8 +798,8 @@ function mStmt(i){
   var tot=0,open=0,fee=0, body='';
   MD.stAg=a.ag;
   var cm={}; rs.forEach(function(r){ var k=ckey(r); (cm[k]=cm[k]||{n:r.n,b:r.b,net:0,k:k}).net+=r.net; });
-  var adj='<div style="margin-top:14px;padding:10px 12px;border:1px dashed #b8c4d8;border-radius:10px;background:#f7faff"><div style="font-weight:700;margin-bottom:4px">정산서 조정 <span class="muted" style="font-weight:400">· 이 정산서에 들어간 고객을 다른 에이전시로 옮길 수 있어요 (아래 표는 다운로드에 포함되지 않아요)</span></div><table style="width:100%">'
-    +Object.keys(cm).map(function(k){ var c=cm[k]; return '<tr><td><b>'+esc(c.n)+'</b></td><td style="text-align:right">'+won(c.net)+'</td><td style="width:230px">'+agSelect(k,(a.ag==='미지정'||a.ag===CHK_AG)?'':a.ag,c.n)+'</td></tr>'; }).join('')+'</table></div>';
+  var adj='<div style="margin-top:14px;padding:10px 12px;border:1px dashed #b8c4d8;border-radius:10px;background:#f7faff"><details><summary style="font-weight:700;cursor:pointer">정산서 조정 <span class="muted" style="font-weight:400">· 눌러서 열기 — 이 정산서의 고객을 다른 에이전시로 옮길 수 있어요 (다운로드에는 포함되지 않아요)</span></summary><table style="width:100%;margin-top:6px">'
+    +Object.keys(cm).map(function(k){ var c=cm[k]; return '<tr><td><b>'+esc(c.n)+'</b></td><td style="text-align:right">'+won(c.net)+'</td><td style="width:230px">'+agSelect(k,(a.ag==='미지정'||a.ag===CHK_AG)?'':a.ag,c.n)+'</td></tr>'; }).join('')+'</table></details></div>';
   rs.forEach(function(r){
     var f=0; r.it.forEach(function(t){ f+=t.p*(t.c==='오픈'?rt.o:rt.r)/100; if(t.c==='오픈') open+=t.p; }); f=Math.round(f); tot+=r.net; fee+=f;
     var lines=r.it.length?r.it.map(function(t){return esc(t.t)+' <span style="color:#6b7a90">'+won(t.p)+(t.p!==t.a?' (정가 '+won(t.a)+')':'')+'</span>'}).join('<br>'):'<span style="color:#6b7a90">품목 없음</span>';
