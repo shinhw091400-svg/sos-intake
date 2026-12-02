@@ -872,7 +872,7 @@ function load(){
     });
     allRows.forEach(function(r){ if(r['도착상태']==='취소') return; var k=acls(r); if(k==='r') nR++; else if(k==='c') nC++; else nB++; });
     $('listInfo').innerHTML='총 <b>'+rows.length+'</b>건'+(q?' · 검색 "'+esc(q)+'"':'')
-      +' · <button class="cb a-all'+(acc===''?' on':'')+'" onclick="setAcc(\'\')">전체 '+(nB+nR+nC)+'명</button> <button class="cb a-c'+(acc==='CCG01'?' on':'')+'" onclick="setAcc(''+(acc==='CCG01'?'':'CCG01')+'')">CCG01 '+nC+'명</button> <button class="cb a-b'+(acc==='본사01'?' on':'')+'" onclick="setAcc(\''+(acc==='본사01'?'':'본사01')+'\')">본사01 '+nB+'명</button> <button class="cb a-r'+(acc==='루하01'?' on':'')+'" onclick="setAcc(\''+(acc==='루하01'?'':'루하01')+'\')">루하01 '+nR+'명</button>'
+      +' · <button class="cb a-all'+(acc===''?' on':'')+'" onclick="setAcc(\'\')">전체 '+(nB+nR+nC)+'명</button> <button class="cb a-c'+(acc==='CCG01'?' on':'')+'" onclick="setAcc(\''+(acc==='CCG01'?'':'CCG01')+'\')">CCG01 '+nC+'명</button> <button class="cb a-b'+(acc==='본사01'?' on':'')+'" onclick="setAcc(\''+(acc==='본사01'?'':'본사01')+'\')">본사01 '+nB+'명</button> <button class="cb a-r'+(acc==='루하01'?' on':'')+'" onclick="setAcc(\''+(acc==='루하01'?'':'루하01')+'\')">루하01 '+nR+'명</button>'
       +' · 오늘 <b>'+nToday+'</b>명'+(nMiss?' · <span style="color:var(--bad)">지난 예약 중 도착 미확인 <b>'+nMiss+'</b>명</span>':'');
     if(!rows.length){ $('tbl').innerHTML='<tr><td class="muted" style="padding:20px">해당 예약이 없어요.</td></tr>'; return; }
     var byDay=sort!=='created';
