@@ -612,7 +612,14 @@ function mRender(){
   h+='<div class="card"><h4 style="margin:0 0 8px">국가별 종합 (점유율)</h4>'+shareBlock(st.cparts,tot,'국가',true)+'</div>';
   h+='<div class="card"><h4 style="margin:0 0 8px">에이전시별 점유율 <span class="muted" style="font-weight:400">(전체 매출 기준 · 국내 직접 고객 포함)</span></h4>'+shareBlock(st.aparts,tot,'구분',true)+'</div>';
   /* 에이전시 */
-  var am={}; rows.filter(function(r){return r.rg!=='국내'}).forEach(function(r){ var k=r.ag||'미지정'; (am[k]=am[k]||[]).push(r); });
+  /* 정산 제외 품목: 제품(화장품·PP크림)은 모든 에이전시, 신경마취는 에비온 PEI YING 건만 — 정산 기준 금액에서 뺀다 */
+  var stAdj=function(r){
+    var k=r.ag||'미지정', ex=/PP크림|화장품/, ex2=(k==='펭귄'&&/PEI YING/i.test(r.n))?/신경마취/:null, cut=0, keep=[]; /* 신경마취 제외는 에비온 PEI YING 건만 (사용자 확인 기준) */
+    (r.it||[]).forEach(function(t){ if(ex.test(t.t)||(ex2&&ex2.test(t.t))) cut+=t.p; else keep.push(t); });
+    if(!cut) return r;
+    var c=Object.assign({},r); c.it=keep; c.net=r.net-cut; return c;
+  };
+  var am={}; rows.filter(function(r){return r.rg!=='국내'}).map(stAdj).filter(function(r){return r.net>0||r.it.length}).forEach(function(r){ var k=r.ag||'미지정'; (am[k]=am[k]||[]).push(r); });
   var al=Object.keys(am).map(function(k){ var rs=am[k], s=0,op=0,cu={}; rs.forEach(function(r){ s+=r.net; cu[(r.ch||'')+r.n]=1; r.it.forEach(function(i){ if(i.c==='오픈') op+=i.p; }); }); return {ag:k,rows:rs,v:s,open:op,n:Object.keys(cu).length,fee:feeOfRows(rs,k)}; }).sort(function(a,b){return b.v-a.v});
   var fsum=0; al.forEach(function(a){fsum+=a.fee});
   h+='<div class="card"><h4 style="margin:0 0 8px">에이전시별 매출·수수료 <span class="muted" style="font-weight:400">(해외 고객 · 요율은 직접 고쳐 저장할 수 있어요)</span></h4><div style="overflow:auto"><table style="width:100%"><tr><th>에이전시</th><th style="text-align:right">고객</th><th style="text-align:right">총액</th><th style="text-align:right">오픈</th><th style="text-align:right">그 외</th><th style="text-align:right">일반 요율%</th><th style="text-align:right">오픈 요율%</th><th style="text-align:right">수수료</th><th>세금계산서</th><th></th></tr>'
