@@ -646,10 +646,12 @@ function billOf(fee,mode){
   if(mode==='3.3') return fee-Math.floor(fee*0.03/10)*10-Math.floor(fee*0.003/10)*10;
   return fee;
 }
-function adjSum(ag,k){ var s=0; (MD.adj||[]).forEach(function(x){ if(x.ag===ag&&x.m===k) s+=x.amt; }); return s; }
-function adjMonth(ag,m){ var s=0; (MD.adj||[]).forEach(function(x){ if(x.ag===ag&&String(x.m).slice(0,7)===m) s+=x.amt; }); return s; }
+/* 3.3% 에이전시는 특이사항·기존 미입금도 세금을 뗀 금액으로 계산 */
+function whOf(ag,amt){ if(!amt||rateOf(ag).v!=='3.3') return amt; return amt>0?billOf(amt,'3.3'):-billOf(-amt,'3.3'); }
+function adjSum(ag,k){ var s=0; (MD.adj||[]).forEach(function(x){ if(x.ag===ag&&x.m===k) s+=whOf(ag,x.amt); }); return s; }
+function adjMonth(ag,m){ var s=0; (MD.adj||[]).forEach(function(x){ if(x.ag===ag&&String(x.m).slice(0,7)===m) s+=whOf(ag,x.amt); }); return s; }
 function sgn(n){ return (n>0?'+':n<0?'−':'')+won(Math.abs(n)); }
-function arrOpen(ag){ var s=0; (MD.arr||[]).forEach(function(x){ if(x.ag===ag&&!x.paid) s+=x.amt; }); return s; }
+function arrOpen(ag){ var s=0; (MD.arr||[]).forEach(function(x){ if(x.ag===ag&&!x.paid) s+=whOf(ag,x.amt); }); return s; }
 function depSum(m,ag){ var s=0; (MD.deps||[]).forEach(function(x){ if(x.ag===ag&&x.m===m) s+=x.amt; }); return s; }
 function isPaid(m,ag,bill){ var p=payOf(m,ag); if(p&&p.paid) return true; return bill>0&&depSum(m,ag)>=bill; }
 function payOf(m,ag){ var p=(MD.pays||[]).filter(function(x){return x.m===m&&x.ag===ag})[0]; return p||null; }
@@ -732,7 +734,7 @@ function agMatrix(){
       var rt=rateOf(g.ag), ps=periodsOf(g.ag,g.rows,m).filter(function(p){return p.fee>0});
       if(!ps.length) return;
       var fee=0,bill=0,paid=true; ps.forEach(function(p){ fee+=p.fee; var bb=billOf(p.fee,rt.v)+adjSum(g.ag,p.k); bill+=bb; if(!isPaid(p.k,g.ag,bb)) paid=false; });
-      (MD.adj||[]).forEach(function(x){ if(x.ag===g.ag&&String(x.m).slice(0,7)===m&&!ps.some(function(p){return p.k===x.m})){ bill+=x.amt; paid=false; } });
+      (MD.adj||[]).forEach(function(x){ if(x.ag===g.ag&&String(x.m).slice(0,7)===m&&!ps.some(function(p){return p.k===x.m})){ bill+=whOf(g.ag,x.amt); paid=false; } });
       data[m][g.ag]={fee:fee,bill:bill,paid:paid,adj:adjMonth(g.ag,m)};
     });
     (MD.adj||[]).forEach(function(x){ if(String(x.m).slice(0,7)===m&&!data[m][x.ag]){ data[m][x.ag]={fee:0,bill:adjMonth(x.ag,m),paid:false,adj:adjMonth(x.ag,m)}; } });
@@ -755,13 +757,37 @@ function agPay(i){
   months.forEach(function(m){ loadMonthRows(m,function(rows){ var g=agGroups(rows,m).filter(function(x){return x.ag===a.ag})[0]; MD.payV=MD.payV||{}; periodsOf(a.ag,g?g.rows:[],m).forEach(function(p){ res[p.k]=p.fee; MD.payV[a.ag+'|'+p.k]=p.v; }); if(--left===0) fin(); }); });
 }
 /* 정산 특이사항: 차감(−) / 추가 지급(+), 상대 에이전시를 고르면 반대로 같이 기록 */
+/* 표 안에서 바로 특이사항 넣고 빼기 */
+/* 입금할 합계를 원하는 금액으로 바꾸기: 차이만큼 특이사항으로 기록(× 로 되돌릴 수 있음) */
+function billEdit(m){
+  var ag=MD.payAg, rt=rateOf(ag), res=MD.payRes||{}, cur=billOf(res[m]||0,rt.v)+adjSum(ag,m);
+  var v=prompt('이 달 입금할 합계를 얼마로 바꿀까요?\n(지금 '+won(cur)+')', String(cur)); if(v===null) return;
+  var t=Number(String(v).replace(/[^0-9]/g,'')); if(!t&&t!==0||String(v).replace(/[^0-9]/g,'')==='') return;
+  var d=t-cur; if(!d){ return; }
+  var g=d;
+  if(rt.v==='3.3'){ var g0=Math.round(d/0.967), best=null; for(var k=-60;k<=60&&best===null;k++){ if(whOf(ag,g0+k)===d) best=g0+k; } if(best!==null) g=best; }
+  call('kosAdjustAdd',[ag,m,g,'입금할 금액 직접 수정 ('+won(cur)+' → '+won(t)+')',''],function(ids){
+    MD.adj.push({id:ids[0],ag:ag,m:m,amt:g,memo:'입금할 금액 직접 수정',pair:''});
+    agPayRender(MD.payRes);
+  });
+}
+function adjCell(ag,m,adj){
+  var items=(MD.adj||[]).filter(function(x){return x.ag===ag&&x.m===m});
+  var h=items.map(function(x){ return '<div style="white-space:nowrap"><b style="color:'+(x.amt<0?'var(--bad)':'#0a6')+'">'+sgn(x.amt)+'</b> <button class="sec mini" title="삭제" style="padding:0 6px" onclick="adjDel(\''+x.id+'\')">×</button>'+(whOf(ag,x.amt)!==x.amt?'<div class="muted" style="font-size:11px">공제 후 '+sgn(whOf(ag,x.amt))+'</div>':'')+'</div>'; }).join('');
+  return h+'<button class="pri mini" onclick="adjGo(\''+m+'\')">＋ 특이사항</button>';
+}
+function adjGo(m){
+  var b=$('adjBox'); if(!b) return; b.open=true;
+  var s=$('jm'); if(s){ for(var i=0;i<s.options.length;i++) if(s.options[i].value===m) s.value=m; }
+  b.scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(function(){ var a=$('ja'); if(a) a.focus(); },300);
+}
 function adjList(ag,months){
   var mo=months.slice().sort().reverse(), list=(MD.adj||[]).filter(function(x){return x.ag===ag}).sort(function(a,b){return a.m<b.m?1:-1});
   var others=agList().filter(function(k){return k!==ag&&k!=='미지정'});
-  return '<div style="margin-top:16px;padding:10px 12px;border:1px solid #f0d9a8;border-radius:10px;background:#fffdf6"><div style="font-weight:700;margin-bottom:2px">정산 특이사항 <span class="muted" style="font-weight:400">· 정산에서 빼거나(−) 더 줘야 하는(+) 금액을 적으면 위 표의 입금할 합계에 반영돼요</span></div>'
+  return '<details id="adjBox" open style="margin-top:16px;padding:10px 12px;border:1px solid #f0d9a8;border-radius:10px;background:#fffdf6"><summary style="font-weight:700;cursor:pointer">정산 특이사항 <span class="muted" style="font-weight:400">· 정산에서 빼거나(−) 더 줘야 하는(+) 금액을 적으면 위 표의 입금할 합계에 반영돼요</span></summary>'
    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0"><select id="jm"><option value="">적용 월분</option>'+mo.map(function(m){return '<option value="'+m+'">'+perLabel(m)+'분에 반영</option>'}).join('')+'</select><select id="js"><option value="-">차감 (−)</option><option value="+">추가 지급 (+)</option></select><input id="ja" placeholder="금액" inputmode="numeric" style="width:120px;text-align:right"><select id="jo"><option value="">상대 에이전시 없음</option>'+others.map(function(k){return '<option value="'+esc(k)+'">상대: '+esc(k)+' (반대로 기록)</option>'}).join('')+'</select><input id="jn" placeholder="사유 (예: 9월 다니 매출이 본사로 잡혀 지급됨)" style="width:300px"><button class="pri mini" onclick="adjAdd()">추가</button></div>'
-   +(list.length?'<table style="width:100%"><tr><th>적용</th><th style="text-align:right">금액</th><th>사유</th><th></th></tr>'+list.map(function(x){return '<tr><td>'+esc(perLabel(x.m))+'</td><td style="text-align:right"><b style="color:'+(x.amt<0?'var(--bad)':'#0a6')+'">'+sgn(x.amt)+'</b></td><td>'+esc(x.memo)+'</td><td><button class="sec mini" onclick="adjDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted">입력한 특이사항이 없어요.</div>')
-   +'</div>';
+   +(list.length?'<table style="width:100%"><tr><th>적용</th><th style="text-align:right">금액</th><th>사유</th><th></th></tr>'+list.map(function(x){return '<tr><td>'+esc(perLabel(x.m))+'</td><td style="text-align:right"><b style="color:'+(x.amt<0?'var(--bad)':'#0a6')+'">'+sgn(x.amt)+'</b>'+(whOf(ag,x.amt)!==x.amt?'<div class="muted" style="font-size:11px">3.3% 공제 후 '+sgn(whOf(ag,x.amt))+'</div>':'')+'</td><td>'+esc(x.memo)+'</td><td><button class="sec mini" onclick="adjDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted">입력한 특이사항이 없어요.</div>')
+   +'</details>';
 }
 function adjAdd(){
   var ag=MD.payAg, m=$('jm').value, sg=$('js').value, a=Number(String($('ja').value).replace(/[^0-9.]/g,'')), o=$('jo').value, n=$('jn').value.trim();
@@ -782,10 +808,10 @@ function adjDel(id){
 /* 기존(시스템 도입 전) 미입금 금액 직접 입력 */
 function arrList(ag){
   var list=(MD.arr||[]).filter(function(x){return x.ag===ag});
-  var tot=list.reduce(function(s,x){return s+(x.paid?0:x.amt)},0);
+  var tot=list.reduce(function(s,x){return s+(x.paid?0:whOf(ag,x.amt))},0);
   return '<div style="margin-top:16px;padding:10px 12px;border:1px solid #f1c6c6;border-radius:10px;background:#fffafa"><div style="font-weight:700;margin-bottom:2px">기존 미입금 금액 <span class="muted" style="font-weight:400">· 이전부터 못 받은 금액을 직접 적어 두세요 (남은 금액 '+won(tot)+')</span></div>'
    +'<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0"><input id="al" placeholder="내용 (예: 10월분)" style="width:150px"><input id="aa2" placeholder="받을 금액" inputmode="numeric" style="width:130px;text-align:right"><input id="an" placeholder="메모" style="width:200px"><button class="pri mini" onclick="arrAdd()">추가</button></div>'
-   +(list.length?'<table style="width:100%"><tr><th>내용</th><th style="text-align:right">받을 금액</th><th>메모</th><th>입금 확인</th><th>입금일</th><th></th></tr>'+list.map(function(x){return '<tr style="'+(x.paid?'':'background:#fff7f7')+'"><td><b>'+esc(x.label||'-')+'</b></td><td style="text-align:right"><b>'+won(x.amt)+'</b></td><td>'+esc(x.memo)+'</td><td style="text-align:center"><input type="checkbox" '+(x.paid?'checked ':'')+'onchange="arrPay(\''+x.id+'\',this.checked)" style="width:20px;height:20px"></td><td>'+esc(x.date)+'</td><td><button class="sec mini" onclick="arrDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted">입력한 기존 미입금이 없어요.</div>')
+   +(list.length?'<table style="width:100%"><tr><th>내용</th><th style="text-align:right">받을 금액</th><th>메모</th><th>입금 확인</th><th>입금일</th><th></th></tr>'+list.map(function(x){return '<tr style="'+(x.paid?'':'background:#fff7f7')+'"><td><b>'+esc(x.label||'-')+'</b></td><td style="text-align:right"><b>'+won(x.amt)+'</b>'+(whOf(ag,x.amt)!==x.amt?'<div class="muted" style="font-size:11px">3.3% 공제 후 '+won(whOf(ag,x.amt))+'</div>':'')+'</td><td>'+esc(x.memo)+'</td><td style="text-align:center"><input type="checkbox" '+(x.paid?'checked ':'')+'onchange="arrPay(\''+x.id+'\',this.checked)" style="width:20px;height:20px"></td><td>'+esc(x.date)+'</td><td><button class="sec mini" onclick="arrDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted">입력한 기존 미입금이 없어요.</div>')
    +'</div>';
 }
 function arrAdd(){
@@ -807,7 +833,7 @@ function depList(ag,months){
   var oldHtml=old.length?'<div style="margin-top:14px;padding:10px 12px;border:1px solid #cfd8e6;border-radius:10px;background:#f4f7fb"><div style="font-weight:700">이전 정산 입금내역 <span class="muted" style="font-weight:400">· 시스템 도입 전 수기 시트 기록 ('+old.length+'건 · 합계 '+won(old.reduce(function(s,x){return s+x.amt},0))+')</span></div><table style="width:100%;margin-top:4px"><tr><th>월분</th><th style="text-align:right">금액</th><th>메모</th><th></th></tr>'+old.map(function(x){return '<tr><td>'+esc(x.m?perLabel(x.m):'기타')+'</td><td style="text-align:right"><b>'+won(x.amt)+'</b></td><td style="font-size:12px">'+esc(x.memo)+'</td><td><button class="sec mini" onclick="depDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table></div>':'';
   return '<div style="margin-top:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px"><div style="font-weight:700;margin-bottom:6px">입금 내역 추가</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><select id="dm"><option value="">월분 선택</option>'+mo.map(function(m){return '<option value="'+m+'">'+perLabel(m)+'분</option>'}).join('')+'<option value="기타">기타(월분 없음)</option></select><input type="date" id="dd" value="'+today+'"><input id="da" placeholder="입금 금액" inputmode="numeric" style="width:130px;text-align:right"><input id="dn" placeholder="메모" style="width:180px"><button class="pri mini" onclick="depAdd()">추가</button></div></div>'
    +'<div style="margin-top:10px;font-weight:700">입금 내역 ('+list.length+'건 · 합계 '+won(list.reduce(function(s,x){return s+x.amt},0))+')</div>'
-   +(list.length?'<table style="width:100%;margin-top:4px"><tr><th>입금일</th><th>월분</th><th style="text-align:right">금액</th><th>메모</th><th></th></tr>'+list.map(function(x){return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.m?perLabel(x.m):'기타')+'</td><td style="text-align:right"><b>'+won(x.amt)+'</b></td><td>'+esc(x.memo)+'</td><td><button class="sec mini" onclick="depDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted" style="margin-top:4px">아직 입력한 입금 내역이 없어요.</div>')+oldHtml;
+   +(list.length?'<table style="width:100%;margin-top:4px"><tr><th>입금일</th><th>월분</th><th style="text-align:right">금액</th><th>메모</th><th></th></tr>'+list.map(function(x){return '<tr><td>'+esc(x.date)+'</td><td>'+esc(x.m?perLabel(x.m):'기타')+'</td><td style="text-align:right"><b>'+won(x.amt)+'</b>'+(whOf(ag,x.amt)!==x.amt?'<div class="muted" style="font-size:11px">3.3% 공제 후 '+won(whOf(ag,x.amt))+'</div>':'')+'</td><td>'+esc(x.memo)+'</td><td><button class="sec mini" onclick="depDel(\''+x.id+'\')">삭제</button></td></tr>'}).join('')+'</table>':'<div class="muted" style="margin-top:4px">아직 입력한 입금 내역이 없어요.</div>')+oldHtml;
 }
 function depAdd(){
   var ag=MD.payAg, m=$('dm').value, d=$('dd').value, a=Number(String($('da').value).replace(/[^0-9.]/g,'')), memo=$('dn').value.trim();
@@ -826,7 +852,7 @@ function agPayRender(res){
   var rows=months.filter(function(m){ return res[m]>0||adjSum(ag,m)!==0; }).map(function(m){
     var fee=res[m], base=billOf(fee,rt.v), adj=adjSum(ag,m), bill=base+adj, p=payOf(m,ag), ds=depSum(m,ag), paid=isPaid(m,ag,bill);
     if(!paid){ unpaid+=Math.max(bill-ds,0); nUn++; }
-    return '<tr style="'+(paid?'':'background:#fff7f7')+'"><td><b>'+esc(perLabel(m))+'</b>'+(m==='2026-11'&&(ag==='본사'||ag==='CCG')?'<div class="muted" style="font-size:11px">'+(ag==='본사'?'11/1~11/13':'11/14~11/30')+'</div>':'')+'</td><td style="text-align:right">'+won((MD.payV||{})[ag+'|'+m]||0)+'</td><td style="text-align:right">'+(rt.r===rt.o?rt.r+'%':rt.r+'%/'+rt.o+'%')+'</td><td style="text-align:right">'+won(fee)+'</td><td style="text-align:right">'+(rt.v==='별도'?won(base-fee):rt.v==='포함'?'<span class="muted">포함 ('+won(fee-Math.round(fee/1.1))+')</span>':rt.v==='3.3'?'<span class="muted">원천 −'+won(fee-base)+'</span>':'<span class="muted">-</span>')+'</td><td style="text-align:right">'+(adj?'<b style="color:'+(adj<0?'var(--bad)':'#0a6')+'">'+sgn(adj)+'</b>':'<span class="muted">-</span>')+'</td><td style="text-align:right"><b>'+won(bill)+'</b></td><td style="text-align:right">'+(ds?won(ds)+(ds<bill?'<div class="muted" style="font-size:11px">남음 '+won(bill-ds)+'</div>':''):'<span class="muted">-</span>')+'</td><td style="text-align:center"><input type="checkbox" id="pk_'+m+'" '+((p&&p.paid)?'checked ':'')+'data-b="'+bill+'" onchange="paySave(\''+m+'\')" style="width:20px;height:20px"></td><td><input type="date" id="pd_'+m+'" value="'+esc(p&&p.date||'')+'" onchange="paySave(\''+m+'\')"></td><td><input id="pm_'+m+'" value="'+esc(p&&p.memo||'')+'" onchange="paySave(\''+m+'\')" style="width:160px" placeholder="메모"></td><td id="ps_'+m+'">'+(paid?'<span class="chip ok">입금완료</span>':'<span class="chip bad">미입금</span>')+'</td></tr>';
+    return '<tr style="'+(paid?'':'background:#fff7f7')+'"><td><b>'+esc(perLabel(m))+'</b>'+(m==='2026-11'&&(ag==='본사'||ag==='CCG')?'<div class="muted" style="font-size:11px">'+(ag==='본사'?'11/1~11/13':'11/14~11/30')+'</div>':'')+'</td><td style="text-align:right">'+won((MD.payV||{})[ag+'|'+m]||0)+'</td><td style="text-align:right">'+(rt.r===rt.o?rt.r+'%':rt.r+'%/'+rt.o+'%')+'</td><td style="text-align:right">'+won(fee)+'</td><td style="text-align:right">'+(rt.v==='별도'?won(base-fee):rt.v==='포함'?'<span class="muted">포함 ('+won(fee-Math.round(fee/1.1))+')</span>':rt.v==='3.3'?'<span class="muted">원천 −'+won(fee-base)+'</span>':'<span class="muted">-</span>')+'</td><td style="text-align:right">'+adjCell(ag,m,adj)+'</td><td style="text-align:right"><b>'+won(bill)+'</b><div><a href="#" style="font-size:11px" onclick="billEdit(\''+m+'\');return false">금액 수정</a></div></td><td style="text-align:right">'+(ds?won(ds)+(ds<bill?'<div class="muted" style="font-size:11px">남음 '+won(bill-ds)+'</div>':''):'<span class="muted">-</span>')+'</td><td style="text-align:center"><input type="checkbox" id="pk_'+m+'" '+((p&&p.paid)?'checked ':'')+'data-b="'+bill+'" onchange="paySave(\''+m+'\')" style="width:20px;height:20px"></td><td><input type="date" id="pd_'+m+'" value="'+esc(p&&p.date||'')+'" onchange="paySave(\''+m+'\')"></td><td><input id="pm_'+m+'" value="'+esc(p&&p.memo||'')+'" onchange="paySave(\''+m+'\')" style="width:160px" placeholder="메모"></td><td id="ps_'+m+'">'+(paid?'<span class="chip ok">입금완료</span>':'<span class="chip bad">미입금</span>')+'</td></tr>';
   }).join('');
   var h='<h3 style="margin:0 0 8px;color:var(--blue)">'+esc(ag)+' · 입금 체크 / 계좌</h3>'
    +'<div style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#f7faff;margin-bottom:12px"><div style="font-weight:700;margin-bottom:6px">입금 계좌</div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="ab" value="'+esc(acc.bank||'')+'" placeholder="은행" style="width:110px"><input id="aa" value="'+esc(acc.acct||'')+'" placeholder="계좌번호" style="width:190px"><input id="ah" value="'+esc(acc.holder||'')+'" placeholder="예금주" style="width:110px"><button class="sec mini" onclick="acctSave()">계좌 저장</button><button class="pri mini" onclick="acctCopy()">계좌 복사</button><span id="acMsg" class="muted"></span></div></div>'
