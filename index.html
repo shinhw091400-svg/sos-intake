@@ -1007,6 +1007,15 @@ function doParse(){
   });
 }
 var FIELDS=[['name','환자명'],['birth','생년월일','date'],['nationality','국적'],['gender','성별','sel:,여,남'],['wishDate','희망일','date'],['wishTime','희망시간','time'],['treat','희망시술'],['visitType','신규/재진 (필수)','sel:,신규,재진'],['interp','통역 필요? (필수)','sel:,O,X'],['note','특이사항·메모(SOS에도 전달)']];
+/* 날짜 칸: 숫자만 쳐도 1976-05-01 형태로 자동 정리 (19760501, 1976/5/1 등) */
+function dfmt(el){
+  var v=el.value, m=v.match(/^(\d{4})\D+(\d{1,2})\D+(\d{1,2})$/);
+  if(m){ el.value=m[1]+'-'+('0'+m[2]).slice(-2)+'-'+('0'+m[3]).slice(-2); return; }
+  var d=v.replace(/\D/g,'').slice(0,8), o=d.slice(0,4);
+  if(d.length>4) o+='-'+d.slice(4,6);
+  if(d.length>6) o+='-'+d.slice(6,8);
+  if(o!==v) el.value=o;
+}
 function renderRecs(){
   $('recs').innerHTML=PARSED.map(function(r,i){
     var h='<div class="rec"><h4>'+(ATTACH?'동행자 '+(i+1)+' → '+esc(ATTACH['환자명'])+' 님과 함께':(i===0?'대표':'동행자 '+i))+(r.status?' · '+esc(r.status):'')+(r.sosAccount?' · SOS '+esc(r.sosAccount):'')+'</h4><div class="grid">';
@@ -1014,11 +1023,67 @@ function renderRecs(){
       var k=f[0],ty=f[2]||'text',v=r[k]||'';
       h+='<div><label>'+f[1]+'</label>';
       if(ty.indexOf('sel:')===0){ var need=(k==='interp'&&v!=='O'&&v!=='X')||(k==='visitType'&&!v); h+='<select'+(need?' class="need"':'')+' onchange="PARSED['+i+'].'+k+'=this.value;this.classList.toggle(\'need\','+(k==='visitType'?'!this.value':'this.value!==\'O\'&&this.value!==\'X\'')+')">'+ty.slice(4).split(',').map(function(o){return '<option'+(o===v?' selected':'')+'>'+o+'</option>'}).join('')+'</select>'; }
+      else if(ty==='date') h+='<input type="text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD (숫자만 쳐도 돼요)" value="'+esc(v)+'" oninput="dfmt(this);PARSED['+i+'].'+k+'=this.value" onchange="dfmt(this);PARSED['+i+'].'+k+'=this.value">';
       else h+='<input type="'+ty+'" value="'+esc(v)+'" onchange="PARSED['+i+'].'+k+'=this.value">';
       h+='</div>';
     });
     return h+'</div>'+(r.treatRaw&&r.treatRaw!==r.treat?'<div style="margin-top:6px;font-size:12px;color:#8a4b00;background:#fff8f0;border-radius:6px;padding:4px 8px">원문(번역 전): '+esc(r.treatRaw)+' → <b>'+esc(r.treat)+'</b></div>':'')+'</div>';
   }).join('');
+}
+/* 같은 고객 중복 접수 확인: 같은 일시면 막고, 다른 일시면 재진/시간변경을 고르게 함 */
+var DUPOK=false, DUPS=[];
+function dupCheck(toSos){
+  msg('saveMsg','info','같은 고객이 이미 접수됐는지 확인 중…');
+  call('checkDup',[PARSED.map(function(r){return {name:r.name,birth:r.birth}})],function(res){
+    $('saveMsg').innerHTML='';
+    var today=new Date(Date.now()+9*3600e3).toISOString().slice(0,10);
+    DUPS=[];
+    PARSED.forEach(function(r,i){
+      var ms=(res&&res[i])||[]; if(!ms.length) return;
+      var slot=ms.filter(function(m){return m.date===r.wishDate&&(m.time||'')===(r.wishTime||'')})[0];
+      var sameD=ms.filter(function(m){return m.date===r.wishDate})[0];
+      var best=slot||sameD||ms.slice().sort(function(a,b){return Math.abs(new Date(a.date)-new Date(r.wishDate))-Math.abs(new Date(b.date)-new Date(r.wishDate))})[0];
+      var cls=slot?'slot':sameD?'date':'other';
+      DUPS.push({i:i,ms:ms,best:best,cls:cls,past:best.date<today});
+    });
+    if(!DUPS.length){ DUPOK=true; save(toSos); return; }
+    var h='<h3 style="margin:0 0 6px;color:var(--blue)">이미 접수된 고객이 있어요</h3><div class="muted" style="margin-bottom:10px">담당자가 달라 같은 고객이 두 번 들어올 수 있어요. 고객마다 어떻게 할지 골라 주세요.</div>';
+    DUPS.forEach(function(d,k){
+      var r=PARSED[d.i], nm='dp'+k;
+      function opt(v,t,chk){ return '<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;color:var(--ink);margin:4px 0;cursor:pointer"><input type="radio" name="'+nm+'" value="'+v+'"'+(chk?' checked':'')+' style="width:auto;margin-top:3px"><span>'+t+'</span></label>'; }
+      var head=d.cls==='slot'?'<span class="chip bad">해당 일시에 이미 예약된 고객입니다</span>':d.cls==='date'?'<span class="chip warn">같은 날 다른 시간에 이미 예약돼 있어요</span>':'<span class="chip warn">다른 날짜에 이미 예약(방문) 기록이 있어요</span>';
+      h+='<div class="rec"><h4>'+esc(r.name)+' '+head+'</h4>'
+       +'<div style="font-size:13px">새로 넣으려는 예약: <b>'+esc(r.wishDate||'-')+' '+esc(r.wishTime||'')+'</b> '+esc(r.treat||'')+'</div>'
+       +'<div style="font-size:12px;color:var(--mute);margin:4px 0">기존: '+d.ms.map(function(m){return esc(m.date||'-')+' '+esc(m.time||'')+' '+esc(m.treat||'')+(m.visit?' ('+esc(m.visit)+')':'')+' · '+esc(m.id)}).join('<br>기존: ')+'</div>'
+       +(d.cls==='slot'?opt('skip','이 고객은 빼고 저장 (중복이에요)',true)+opt('save','그래도 따로 저장'):
+         d.cls==='date'?opt('change','기존 예약('+esc(d.best.id)+')의 시간을 <b>'+esc(r.wishTime||'-')+'</b>로 변경 (새 예약은 만들지 않아요)',true)+opt('skip','이 고객은 빼고 저장')+opt('save','그래도 새 예약으로 저장'):
+         opt('revisit','<b>재진</b>으로 새 예약 저장 (신규/재진을 재진으로 바꿔요)',d.past)+(d.past?'':opt('change','기존 예약('+esc(d.best.id)+')의 일시를 <b>'+esc(r.wishDate||'-')+' '+esc(r.wishTime||'')+'</b>로 변경 (새 예약은 만들지 않아요)'))+opt('skip','이 고객은 빼고 저장')+opt('save','신규/재진 그대로 새 예약으로 저장'))
+       +'</div>';
+    });
+    h+='<div style="text-align:right;margin-top:10px"><button class="sec" onclick="mdlClose()">취소</button> <button class="pri" onclick="dupApply('+(toSos?1:0)+')">선택대로 진행</button></div>';
+    mdlOpen(h,false);
+  });
+}
+function dupApply(toSos){
+  var acts=[];
+  for(var k=0;k<DUPS.length;k++){ var el=document.querySelector('input[name=dp'+k+']:checked'); if(!el){ alert('모든 고객에 대해 하나씩 골라 주세요.'); return; } acts.push(el.value); }
+  mdlClose();
+  var drop={}, notes=[], pend=0, fin=function(){
+    PARSED=PARSED.filter(function(r,i){return !drop[i]});
+    if(!PARSED.length){ $('recs').innerHTML=''; $('warns').innerHTML=''; msg('saveMsg','ok','✓ '+notes.join(' / ')+' — 새로 저장할 예약은 없어요.'); return; }
+    if(notes.length) alert(notes.join('\n'));
+    renderRecs(); DUPOK=true; save(!!toSos);
+  };
+  DUPS.forEach(function(d,k){
+    var r=PARSED[d.i], a=acts[k];
+    if(a==='skip'){ drop[d.i]=1; notes.push(r.name+': 이미 있는 예약이라 빼고 진행'); }
+    else if(a==='revisit'){ r.visitType='재진'; notes.push(r.name+': 재진으로 저장'); }
+    else if(a==='change'){ drop[d.i]=1; pend++;
+      var f={'희망일':r.wishDate||d.best.date,'희망시간':r.wishTime||d.best.time};
+      call('updateReservation',[d.best.id,f],function(res){ notes.push(r.name+': 기존 예약 '+d.best.id+' 일시를 '+f['희망일']+' '+f['희망시간']+'로 변경'+(res&&res.sos&&res.sos.status?' (SOS: '+res.sos.status+')':'')); if(--pend===0) fin(); },function(e){ notes.push(r.name+': 일시 변경 실패 — '+(e&&e.message||e)); if(--pend===0) fin(); });
+    }
+  });
+  if(!pend) fin();
 }
 function save(toSos){
   var bad=PARSED.filter(function(r){return /[\u3400-\u9fff]/.test((r.treat||'')+' '+(r.note||''))||/번역 필요/.test((r.treat||'')+' '+(r.note||''))});
@@ -1028,13 +1093,14 @@ function save(toSos){
   if(toSos&&noV){ alert('신규/재진을 모든 고객에 선택해 주세요.'); var s0=document.querySelector('#recs select.need'); if(s0){s0.scrollIntoView({block:'center'}); s0.focus();} return; }
   if(toSos&&noI){ alert('통역 여부(O/X)를 모든 고객에 선택해 주세요.'); var s=document.querySelector('#recs select.need'); if(s){s.scrollIntoView({block:'center'}); s.focus();} return; }
   var miss=PARSED.filter(function(r){return !r.name}).length; if(miss){alert('환자명이 비어 있는 건이 있어요.');return;}
+  if(!DUPOK){ dupCheck(toSos); return; } DUPOK=false;
   if(!$('route').value.trim() && !confirm('유입경로가 비어 있어요. 이대로 저장할까요?\n(당일 고객 확인 때 필요해요)')) return;
   $('bSos').disabled=$('bSave').disabled=true; msg('saveMsg','info','저장 중…');
   if(ATTACH){
     call('addCompanions',[{baseId:ATTACH['접수번호'],records:PARSED,memo:$('memo').value.trim(),toSos:toSos}],function(res){
       $('bSos').disabled=$('bSave').disabled=false;
       msg('saveMsg','ok','✓ '+esc(res.repName)+' 님의 동행자 '+res.ids.length+'명 추가됨 ('+res.ids.join(', ')+')<br>SOS: '+esc(res.sos.status)+(res.sos.message?' ('+esc(res.sos.message)+')':'')+'<br><span class="muted">SOS 메모에는 "'+esc(res.repName)+'의 동행자"로 들어갔어요.</span>');
-      $('warns').innerHTML=''; PARSED=[]; $('recs').innerHTML=''; $('src').value=''; $('route').value=''; $('contact').value=''; $('memo').value=''; clearAttach();
+      $('warns').innerHTML=''; PARSED=[]; $('recs').innerHTML=''; $('src').value=''; $('route').value=''; $('contact').value=''; $('memo').value=''; clearAttach(); if(res.sos&&res.sos.status==='전송완료') okPop('동행자 '+res.ids.length+'명이 SOS에 접수됐어요');
     },function(e){ $('bSos').disabled=$('bSave').disabled=false; $('saveMsg').innerHTML=''; fail(e); });
     return;
   }
@@ -1044,6 +1110,13 @@ function save(toSos){
     call('sendToSos',[res.ids],function(s){ done(res,s); },function(e){ done(res,{err:e&&e.message||String(e)}); });
   },function(e){ $('bSos').disabled=$('bSave').disabled=false; fail(e); });
 }
+function okPop(lines){
+  var o=document.createElement('div');
+  o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px';
+  o.onclick=function(){ o.remove(); };
+  o.innerHTML='<div style="background:#fff;border-radius:16px;padding:26px 28px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)"><div style="font-size:42px;line-height:1">✅</div><div style="font-size:18px;font-weight:800;margin:10px 0 6px;color:#065f46">예약을 정상적으로 넘겼습니다</div><div style="font-size:13px;color:#555">'+lines+'</div><div style="font-size:11px;color:#999;margin-top:12px">바탕화면을 누르면 닫혀요</div></div>';
+  document.body.appendChild(o);
+}
 function done(res,s){
   $('bSos').disabled=$('bSave').disabled=false;
   var t='✓ 시트에 '+res.ids.length+'명 저장됨 ('+res.ids.join(', ')+')';
@@ -1052,7 +1125,7 @@ function done(res,s){
   else {
     var bad=(s.results||[]).filter(function(x){return x.status!=='전송완료'});
     if(bad.length) msg('saveMsg','err',t+'<br>SOS: '+bad.map(function(x){return esc(x.names.join(', '))+' → '+esc(x.status)+(x.message?' ('+esc(x.message)+')':'')}).join('<br>')+'<br><span class="muted">CCG 예약현황 탭에서 다시 넘기거나, SOS에 직접 등록 후 [수동등록 표시]를 누르세요.</span>');
-    else msg('saveMsg','ok',t+'<br>✓ SOS로 넘김 완료');
+    else { msg('saveMsg','ok',t+'<br>✓ SOS로 넘김 완료'); $('src').value=''; $('review').classList.add('hide'); okPop('SOS에 '+res.ids.length+'명 접수됨<br>('+res.ids.join(', ')+')'); }
   }
   $('warns').innerHTML=''; PARSED=[]; $('recs').innerHTML=''; $('route').value=''; $('contact').value='';
 }
