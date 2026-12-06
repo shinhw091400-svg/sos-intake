@@ -99,7 +99,7 @@
     <div id="aRes"></div><div id="aSel"></div>
   </div>
   <div class="card">
-    <b>예약툴 내용 붙여넣기</b> <span class="muted">· 여러 명이어도 한 번에 붙여넣으면 됩니다</span>
+    <b>예약툴 내용 붙여넣기</b> <span class="muted">· 여러 명이어도 한 번에 붙여넣으면 됩니다</span> <span id="todayStat" class="chip ok" style="float:right"></span>
     <div style="margin:8px 0;padding:8px 12px;border-radius:10px;background:#d1fae5;color:#065f46;font-weight:700">여기서 예약하면 SOS에는 <b>CCG(CCG01)</b> 계정으로 예약됩니다.</div>
     <textarea id="src" placeholder="고객이 보낸 예약 정보를 그대로 붙여넣으세요 (한국어·영어·중국어·일본어 등 어떤 언어 양식이든 가능)"></textarea>
     <div class="row" style="margin-top:8px"><button class="pri" onclick="doParse()">예약 보내기</button><button class="sec" onclick="clearAll()">비우기</button></div>
@@ -980,7 +980,9 @@ function doLogin(){
     TOK=t; try{localStorage.setItem('sosTok',t)}catch(e){} $('lock').classList.add('hide'); $('lockBtn').disabled=false; init();
   }).withFailureHandler(function(e){ $('lockBtn').disabled=false; $('lockErr').textContent=(e&&e.message)||'오류'; }).login(c);
 }
+function loadToday(){ call('todayStat',[],function(s){ function f(x){return '<b>'+x.cases+'</b>건(<b>'+x.people+'</b>명)'+(x.cancel?' <span class="muted">취소 '+x.cancel+'</span>':'');} $('todayStat').innerHTML='어제 '+f(s.yesterday)+' · 오늘 '+f(s.today)+' <span class="muted">(동행자 포함)</span>'; },function(){}); }
 function init(){
+  loadToday();
   call('getOptions',[],function(o){
     OPT=o; $('routes').innerHTML=o.routes.map(function(r){return '<option value="'+esc(r)+'">'}).join('');
   });
@@ -1110,14 +1112,14 @@ function save(toSos){
     call('sendToSos',[res.ids],function(s){ done(res,s); },function(e){ done(res,{err:e&&e.message||String(e)}); });
   },function(e){ $('bSos').disabled=$('bSave').disabled=false; fail(e); });
 }
-function okPop(lines){
+function okPop(lines){ setTimeout(loadToday,300);
   var o=document.createElement('div');
   o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:20px';
   o.onclick=function(){ o.remove(); };
   o.innerHTML='<div style="background:#fff;border-radius:16px;padding:26px 28px;max-width:360px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.25)"><div style="font-size:42px;line-height:1">✅</div><div style="font-size:18px;font-weight:800;margin:10px 0 6px;color:#065f46">예약을 정상적으로 넘겼습니다</div><div style="font-size:13px;color:#555">'+lines+'</div><div style="font-size:11px;color:#999;margin-top:12px">바탕화면을 누르면 닫혀요</div></div>';
   document.body.appendChild(o);
 }
-function done(res,s){
+function done(res,s){ setTimeout(loadToday,300);
   $('bSos').disabled=$('bSave').disabled=false;
   var t='✓ 시트에 '+res.ids.length+'명 저장됨 ('+res.ids.join(', ')+')';
   if(!s){ msg('saveMsg','ok',t); }
