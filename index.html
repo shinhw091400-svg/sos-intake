@@ -283,6 +283,7 @@ function kosBookmarklet(URL,KEY){
       {name:'데일리랩스',keywords:['데일리랩스'],funnels:['데일리랩스(에이전시)']},
       {name:'사이렌',keywords:['사이렌'],funnels:['사이렌엔터(에이전시)']},
       {name:'에르네드졸',keywords:['에르네드졸'],funnels:['에르네드졸(에이전시)']},
+      {name:'최형심',keywords:['최형심'],funnels:['최형심(에이전시)','최형심 에이전시','최형심에이전시','최형심_에이전시']},
       {name:'원신',keywords:['에이전시 원신','원신 에이전시','원신에이전시','/원신'],funnels:['원신(에이전시)']},
       {name:'본사',keywords:['본사','루하'],funnels:['본사','본사_대만','본사_일본','본사_태국','본사_싱가폴','본사_영미권','루하(에이전시)']},
       {name:'워크인',keywords:['워크인'],funnels:['워크인','해외_워크인(호텔)','해외_워크인(인스타,페북,스레드/sns)','홈페이지','네이버']}
@@ -359,7 +360,12 @@ function kosBookmarklet(URL,KEY){
       vids.forEach(function(v){
         var vi=V[v]; if(!vi) return;
         var rg=regionOf(vi), fid=(vi.visitorFunnel&&vi.visitorFunnel.funnelId)||vi.funnel, fn=fun[fid]||'';
-        var ag=rg==='국내'?{agency:'',basis:'국내 고객'}:detectAgency(M[v]||[],fn);
+        var ag=detectAgency(M[v]||[],fn);
+        /* 국내 고객이라도 예약메모·유입경로에 에이전시가 표기돼 있으면 그 에이전시 건으로 분류 (본사·워크인·미지정은 국내 직접) */
+        if(rg==='국내'){
+          if(ag.agency!=='미지정'&&GENERIC.indexOf(ag.agency)<0){ rg='해외'; ag={agency:ag.agency,basis:'국내 고객이지만 에이전시 표기 · '+ag.basis}; }
+          else ag={agency:'',basis:'국내 고객'};
+        }
         if(rg!=='국내'&&(ag.agency==='미지정'||/^유입경로/.test(ag.basis))){
           var mt=memoAgencyTokens(M[v]||[]).filter(function(t){return !AGENCIES.some(function(a){return a.name===t||a.keywords.indexOf(t)>=0})});
           if(mt.length) ag={agency:mt[0],basis:'예약메모 "'+mt[0]+'" (목록에 없는 에이전시)'+(fn?' · 유입경로 '+fn:'')};
@@ -406,7 +412,8 @@ function kosBookmarklet(URL,KEY){
         var fn=(r.funnel&&r.funnel.funnel&&r.funnel.funnel.name)||'';
         var memos=[r.reservationMemo||'',vi.memo||''].filter(Boolean);
         var rg=regionOf(vi), ag='';
-        if(rg!=='국내'){
+        if(rg==='국내'){ var dd=detectAgency(memos,fn); if(dd.agency!=='미지정'&&GENERIC.indexOf(dd.agency)<0){ rg='해외'; ag=dd.agency; } }
+        else {
           var d1=detectAgency(memos,fn); ag=d1.agency;
           if(ag==='미지정'||/^유입경로/.test(d1.basis)){
             var mt=memoAgencyTokens(memos).filter(function(t){return !AGENCIES.some(function(a){return a.name===t||a.keywords.indexOf(t)>=0})});
@@ -487,7 +494,8 @@ function kosDetail(id){
 
 /* ───── 월 전체 현황 ───── */
 var MD={rows:[],rates:{},month:'',at:'',months:[],pays:[],deps:[],arr:[],adj:[],cache:{}};
-var DEF_RATES={'본사':[15,15],'CCG':[15,15],'화인':[30,10],'하이퍼':[30,10],'싱크버스':[30,10],'리치닥':[25,10],'펭귄':[22,22],'원신':[10,10],'워크인':[0,0]};
+var DEF_RATES={'본사':[15,15],'CCG':[15,15],'화인':[30,10],'하이퍼':[30,10],'싱크버스':[30,10],'리치닥':[25,10],'펭귄':[22,22],'원신':[10,10],'최형심':[10,10],'워크인':[0,0]};
+var DEF_V={'최형심':'3.3'}; /* 저장된 설정이 없을 때의 기본 세금 처리 */
 var CNAME={CN:'중국',TW:'대만',HK:'홍콩',TH:'태국',JP:'일본',KR:'한국',US:'미국',SG:'싱가포르',MY:'말레이시아',VN:'베트남',ID:'인도네시아',PH:'필리핀',MN:'몽골',MO:'마카오',AU:'호주',CA:'캐나다',GB:'영국',FR:'프랑스',DE:'독일',RU:'러시아',KZ:'카자흐스탄',UZ:'우즈베키스탄',IN:'인도',AE:'UAE',NZ:'뉴질랜드',ES:'스페인',SE:'스웨덴',RO:'루마니아',HU:'헝가리',IS:'아이슬란드',TR:'튀르키예',GR:'그리스',KW:'쿠웨이트',IT:'이탈리아',BR:'브라질','??':'미상'};
 var PAL=['#0a9d98','#1f5fbf','#e8710a','#d93025','#7b61c9','#f2b01e','#3aa76d','#c2185b','#5c6bc0','#8d6e63','#26a69a','#9e9e9e'];
 function cname(c){ return CNAME[c]||c; }
@@ -566,7 +574,7 @@ function periodsOf(ag,rows,m){
   return [{k:m+'-1',fee:feeOfRows(a,ag),v:sum(a)},{k:m+'-2',fee:feeOfRows(b,ag),v:sum(b)}];
 }
 function perLabel(k){ var m=String(k).match(/^(\d{4}-\d{2})-([12])$/); return m?(m[1]+(m[2]==='1'?' · 1~14일':' · 15일~말일')):k; }
-function rateOf(ag){ var r=MD.rates[ag], v=(r&&r.v)||''; if(r&&r.r!==''&&r.r!=null) return {r:Number(r.r)||0,o:(r.o===''||r.o==null)?(Number(r.r)||0):Number(r.o),set:true,v:v}; var d=DEF_RATES[ag]; return d?{r:d[0],o:d[1],set:true,v:v}:{r:0,o:0,set:false,v:v}; }
+function rateOf(ag){ var r=MD.rates[ag], v=(r&&r.v)||DEF_V[ag]||''; if(r&&r.r!==''&&r.r!=null) return {r:Number(r.r)||0,o:(r.o===''||r.o==null)?(Number(r.r)||0):Number(r.o),set:true,v:v}; var d=DEF_RATES[ag]; return d?{r:d[0],o:d[1],set:true,v:v}:{r:0,o:0,set:false,v:v}; }
 function feeOfRows(rows,ag){ var rt=rateOf(ag), f=0; rows.forEach(function(r){ r.it.forEach(function(i){ f+=i.p*(i.c==='오픈'?rt.o:rt.r)/100; }); }); return Math.round(f); }
 function avgOf(v,n){ return n?Math.round(v/n):0; }
 function pct(a,b){ return b?(a/b*100).toFixed(1)+'%':'-'; }
