@@ -154,7 +154,7 @@
   <div class="card">
     <div class="row">
       <div><label>월</label><input id="mMonth" type="month" onchange="mLoad()"></div>
-      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button> <button class="sec" onclick="mSum()">월 요약 다운로드 (이미지·PDF)</button> <button class="sec" onclick="settleLockNow()">🔒 잠그기</button> <button class="sec" onclick="settlePw()">비밀번호 변경</button></div>
+      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button> <button class="sec" onclick="mSum()">월 요약 다운로드 (이미지·PDF)</button></div>
     </div>
     <div id="mInfo" class="muted" style="margin-top:8px"></div>
   </div>
@@ -989,7 +989,7 @@ async function stmtDl(kind,ag,id){
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 var LASTSYNC=0;
-function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); $('p4').classList.toggle('hide',n!==4); $('t4').classList.toggle('on',n===4); if(n===4){ sInit(); } if(n===3){ settleGate(mInit); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
+function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); $('p4').classList.toggle('hide',n!==4); $('t4').classList.toggle('on',n===4); if(n===4){ sInit(); } if(n===3){ mInit(); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
 function fail(e){ alert('오류: '+(e&&e.message||e)); }
 function msg(el,cls,t){ $(el).innerHTML='<div class="msg '+cls+'">'+t+'</div>'; }
 
