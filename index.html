@@ -77,6 +77,16 @@
 </script>
 </head>
 <body>
+<div id="sLock" class="hide" style="position:fixed;inset:0;background:rgba(20,30,45,.55);z-index:9;display:flex;align-items:center;justify-content:center">
+  <div class="card" style="width:min(340px,90vw);text-align:center">
+    <h3 style="margin:0 0 4px;color:var(--blue)">🔒 정산 화면</h3>
+    <p class="muted" style="margin:0 0 12px">정산 비밀번호를 입력해 주세요</p>
+    <input id="sPw" type="password" autocomplete="off" style="width:100%;text-align:center;font-size:16px" onkeydown="if(event.key==='Enter')settleGo()">
+    <button id="sBtn" class="pri" style="width:100%;margin-top:10px" onclick="settleGo()">열기</button>
+    <button class="sec" style="width:100%;margin-top:6px" onclick="settleCancel()">닫기</button>
+    <div id="sErr" style="color:var(--bad);font-size:13px;margin-top:8px"></div>
+  </div>
+</div>
 <div id="lock" class="hide" style="position:fixed;inset:0;background:var(--bg);z-index:10;display:flex;align-items:center;justify-content:center">
   <div class="card" style="width:min(340px,90vw);text-align:center">
     <h2 style="margin:0 0 4px;color:var(--blue);font-size:20px">예약이</h2>
@@ -144,7 +154,7 @@
   <div class="card">
     <div class="row">
       <div><label>월</label><input id="mMonth" type="month" onchange="mLoad()"></div>
-      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button> <button class="sec" onclick="mSum()">월 요약 다운로드 (이미지·PDF)</button></div>
+      <div style="align-self:flex-end"><button class="pri" onclick="mLoad()">조회</button> <button class="sec" onclick="kosOpen()">KOS에서 가져오기</button> <button class="sec" onclick="mSum()">월 요약 다운로드 (이미지·PDF)</button> <button class="sec" onclick="settleLockNow()">🔒 잠그기</button> <button class="sec" onclick="settlePw()">비밀번호 변경</button></div>
     </div>
     <div id="mInfo" class="muted" style="margin-top:8px"></div>
   </div>
@@ -979,7 +989,7 @@ async function stmtDl(kind,ag,id){
 
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 var LASTSYNC=0;
-function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); $('p4').classList.toggle('hide',n!==4); $('t4').classList.toggle('on',n===4); if(n===4){ sInit(); } if(n===3){ mInit(); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
+function tab(n){ $('p1').classList.toggle('hide',n!==1); $('p2').classList.toggle('hide',n!==2); $('t1').classList.toggle('on',n===1); $('t2').classList.toggle('on',n===2); $('p3').classList.toggle('hide',n!==3); $('t3').classList.toggle('on',n===3); $('p4').classList.toggle('hide',n!==4); $('t4').classList.toggle('on',n===4); if(n===4){ sInit(); } if(n===3){ settleGate(mInit); } if(n===2){ if(Date.now()-LASTSYNC>120000){ LASTSYNC=Date.now(); syncSos(); } else load(); } }
 function fail(e){ alert('오류: '+(e&&e.message||e)); }
 function msg(el,cls,t){ $(el).innerHTML='<div class="msg '+cls+'">'+t+'</div>'; }
 
@@ -988,9 +998,29 @@ var TOK='';
 try{ TOK=localStorage.getItem('sosTok')||''; var tp=TOK.split('.'); if(!(Number(tp[0])>Date.now())) TOK=''; }catch(e){}
 function call(fn,args,ok,err){
   google.script.run.withSuccessHandler(ok||function(){}).withFailureHandler(function(e){
+    if(/SETTLE_LOCKED/.test((e&&e.message)||'')){ SU=false; settleShow(); return; }
     if(/로그인이 만료/.test((e&&e.message)||'')){ TOK=''; try{localStorage.removeItem('sosTok')}catch(x){} showLock(); }
     (err||fail)(e);
   }).api(TOK,fn,args||[]);
+}
+/* ───── 정산 잠금 ───── */
+var SU=false, SCB=null;
+function settleShow(){ $('sErr').textContent=''; $('sPw').value=''; $('sLock').classList.remove('hide'); $('p3').classList.add('hide'); setTimeout(function(){$('sPw').focus()},50); }
+function settleGate(cb){
+  if(SU) return cb();
+  $('p3').classList.add('hide'); SCB=cb;
+  call('settleStatus',[],function(ok){ if(ok){ SU=true; $('p3').classList.remove('hide'); cb(); } else settleShow(); });
+}
+function settleGo(){
+  var pw=$('sPw').value; if(!pw) return; $('sBtn').disabled=true; $('sErr').textContent='';
+  call('settleUnlock',[pw],function(){ $('sBtn').disabled=false; SU=true; $('sLock').classList.add('hide'); $('p3').classList.remove('hide'); var cb=SCB||mInit; SCB=null; cb(); },function(e){ $('sBtn').disabled=false; $('sErr').textContent=(e&&e.message)||'오류'; $('sPw').value=''; $('sPw').focus(); });
+}
+function settleCancel(){ $('sLock').classList.add('hide'); tab(1); }
+function settleLockNow(){ call('settleLock',[],function(){ SU=false; MD.rows=[]; MD.cache={}; $('mBody').innerHTML=''; settleShow(); }); }
+function settlePw(){
+  var o=prompt('현재 정산 비밀번호'); if(o===null||!o) return;
+  var n=prompt('새 비밀번호 (4자 이상)'); if(n===null||!n) return;
+  call('settleSetPw',[o,n],function(){ alert('정산 비밀번호를 바꿨어요.'); },function(e){ alert((e&&e.message)||'오류'); });
 }
 function showLock(){ $('lock').classList.remove('hide'); $('code').value=''; setTimeout(function(){$('code').focus()},50); }
 function doLogin(){
